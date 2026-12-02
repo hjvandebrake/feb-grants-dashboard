@@ -162,8 +162,6 @@ h1:focus, h1:focus-visible, main:focus, main:focus-visible { outline: none; }
 
 main.wrap { padding-top: 44px; padding-bottom: 24px; outline: none; }
 
-.is-locked .site-head nav, .is-locked .site-foot { visibility: hidden; }
-
 .site-foot {
   margin-top: 72px;
   border-top: 1px solid var(--rule);
@@ -218,8 +216,7 @@ main.wrap { padding-top: 44px; padding-bottom: 24px; outline: none; }
 }
 
 select,
-input[type="search"],
-input[type="password"] {
+input[type="search"] {
   font: inherit;
   font-size: 1rem;
   color: var(--ink);
@@ -495,29 +492,6 @@ table.mix tr.is-total td { border-bottom: 0; color: var(--ink-soft); }
 ol.steps { padding-left: 1.4em; margin: 0 0 1em; max-width: 70ch; }
 ol.steps li { padding-left: 0.3em; margin-bottom: 0.9em; }
 ol.steps li strong { font-weight: 600; }
-
-/* ---------- Gate ---------- */
-
-.gate { max-width: 30rem; padding-top: 24px; }
-.gate form { display: flex; flex-direction: column; gap: 16px; margin-top: 18px; }
-.gate input[type="password"] { width: 100%; font-size: 1.05rem; }
-.gate .check { display: flex; gap: 10px; align-items: center; font-size: 0.96rem; }
-.gate .error { color: var(--red); font-weight: 600; min-height: 1.6em; margin: 0; }
-
-button.primary {
-  align-self: flex-start;
-  font: inherit;
-  font-weight: 600;
-  color: var(--ink);
-  background: transparent;
-  border: 1px solid var(--ink);
-  border-radius: 0;
-  padding: 7px 20px;
-  min-height: 40px;
-  cursor: pointer;
-}
-
-button.primary:hover { background: rgba(29, 29, 27, 0.05); }
 
 /* ---------- Tooltip ---------- */
 

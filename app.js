@@ -1,5 +1,5 @@
 /* FEB Grants Dashboard: one file, no dependencies.
-   Data comes from data.json (local preview) or data.enc (published, password-protected).
+   Data comes from data.json next to this file.
    All text from the data is inserted with textContent, never as HTML. */
 (function () {
   'use strict';
@@ -9,7 +9,6 @@
   var tip = document.getElementById('tooltip');
 
   var STORE_P = 'febgrants.programme';
-  var STORE_KEY = 'febgrants.key';
   var DATA = null;
 
   var state = {
@@ -25,7 +24,6 @@
 
   function safeGet(store, key) { try { return store.getItem(key); } catch (e) { return null; } }
   function safeSet(store, key, val) { try { store.setItem(key, val); } catch (e) { /* private mode */ } }
-  function safeDel(store, key) { try { store.removeItem(key); } catch (e) { /* ignore */ } }
 
   function h(tag, attrs) {
     var el = document.createElement(tag);
@@ -875,78 +873,12 @@
       h('p', null, 'Calls last checked ' + longDate(DATA.meta.checked) + '. ', h('a', { href: '#/about' }, 'About this dashboard'), '.'));
   }
 
-  /* ---------- Loading and the password gate ---------- */
-
-  function b64(bytes) { var s = ''; bytes = new Uint8Array(bytes); for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s); }
-  function unb64(str) { var s = atob(str), out = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; }
-
-  function deriveKey(password, enc) {
-    return crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey'])
-      .then(function (material) {
-        return crypto.subtle.deriveKey(
-          { name: 'PBKDF2', salt: unb64(enc.salt), iterations: enc.iter, hash: 'SHA-256' },
-          material, { name: 'AES-GCM', length: 256 }, true, ['decrypt']);
-      });
-  }
-
-  function decrypt(key, enc) {
-    return crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(enc.iv) }, key, unb64(enc.ct))
-      .then(function (buf) { return JSON.parse(new TextDecoder().decode(buf)); });
-  }
-
-  function keyFromStore(raw) {
-    return crypto.subtle.importKey('raw', unb64(raw), { name: 'AES-GCM' }, false, ['decrypt']);
-  }
-
-  function gate(enc) {
-    document.body.classList.add('is-locked');
-    return new Promise(function (resolve) {
-      var input = h('input', { id: 'pw', type: 'password', autocomplete: 'current-password', required: true });
-      var remember = h('input', { id: 'remember', type: 'checkbox' });
-      var error = h('p', { class: 'error', role: 'alert' });
-      var form = h('form', null,
-        h('div', { class: 'field' }, h('label', { for: 'pw' }, 'Password'), input),
-        h('label', { class: 'check', for: 'remember' }, remember, 'Remember on this device'),
-        h('button', { class: 'primary', type: 'submit' }, 'Open'),
-        error);
-      form.addEventListener('submit', function (e) {
-        e.preventDefault();
-        error.textContent = '';
-        var key;
-        deriveKey(input.value, enc)
-          .then(function (k) { key = k; return decrypt(k, enc); })
-          .then(function (data) {
-            return crypto.subtle.exportKey('raw', key).then(function (raw) {
-              safeSet(remember.checked ? localStorage : sessionStorage, STORE_KEY, b64(raw));
-              document.body.classList.remove('is-locked');
-              resolve(data);
-            });
-          })
-          .catch(function () { error.textContent = 'That password did not work.'; input.select(); });
-      });
-      main.replaceChildren(h('div', { class: 'gate' },
-        h('h1', null, 'FEB Grants Dashboard'),
-        h('p', { class: 'lead' }, 'Funding calls and grants for researchers at the Faculty of Economics and Business. This page is for FEB staff; your research director can give you the password.'),
-        form));
-      input.focus();
-    });
-  }
+  /* ---------- Loading ---------- */
 
   function load() {
     return fetch('data.json', { cache: 'no-cache' }).then(function (r) {
-      if (r.ok) return r.json();
-      return fetch('data.enc', { cache: 'no-cache' }).then(function (r2) {
-        if (!r2.ok) throw new Error('No data file found.');
-        return r2.json().then(function (enc) {
-          var stored = safeGet(localStorage, STORE_KEY) || safeGet(sessionStorage, STORE_KEY);
-          if (!stored) return gate(enc);
-          return keyFromStore(stored).then(function (k) { return decrypt(k, enc); }).catch(function () {
-            safeDel(localStorage, STORE_KEY);
-            safeDel(sessionStorage, STORE_KEY);
-            return gate(enc);
-          });
-        });
-      });
+      if (!r.ok) throw new Error('No data file found.');
+      return r.json();
     });
   }
 
