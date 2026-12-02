@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FEB Grants Dashboard</title>
+  <meta name="description" content="Funding calls and grants for researchers at the Faculty of Economics and Business, University of Groningen.">
+  <meta name="author" content="H.J. van de Brake">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&display=swap">
+  <link rel="stylesheet" href="styles.css?v=23c183c68c">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-head">
+    <div class="wrap head-inner">
+      <a class="brand" href="#/">FEB Grants Dashboard</a>
+      <nav aria-label="Main">
+        <ul class="nav">
+          <li><a href="#/" data-route="deadlines">Deadlines</a></li>
+          <li><a href="#/calls" data-route="calls">All calls</a></li>
+          <li><a href="#/won" data-route="won">Won at FEB</a></li>
+          <li><a href="#/apply" data-route="apply">How to apply</a></li>
+          <li><a href="#/about" data-route="about">About</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+  <main id="main" class="wrap" tabindex="-1">
+    <p class="loading">Loading the calls.</p>
+  </main>
+  <footer class="site-foot">
+    <div class="wrap" id="foot"></div>
+  </footer>
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+  <script src="app.js?v=23c183c68c" defer></script>
+</body>
+</html>
