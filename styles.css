@@ -558,6 +558,60 @@ ol.plan li { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: 1re
 
 /* ---------- Narrower screens ---------- */
 
+/* ---------- Ask the assistant (part of Find a grant) ---------- */
+
+.ask-prof-read summary { cursor: pointer; font-size: 0.95rem; }
+.ask-prof-read pre { white-space: pre-wrap; font: inherit; font-size: 0.85rem; line-height: 1.4; color: var(--ink-soft); max-height: 18rem; overflow-y: auto; margin: 0.5rem 0 0; padding: 0.6rem; border: 1px solid var(--rule); background: #fff; }
+
+.ask-thread { margin: 1.8rem 0 0; }
+.ask-thread:empty { margin: 0; }
+.ask-msg { margin: 0 0 1.6rem; padding: 0.1rem 0 0.1rem 1rem; border-left: 2px solid var(--red); }
+.ask-msg p { margin: 0.45rem 0; }
+.ask-msg ul.plain { margin: 0.3rem 0 0.6rem; }
+.ask-msg.is-user { border-left-color: var(--rule-strong); color: var(--ink-soft); }
+.ask-msg.is-error { color: var(--red); }
+.ask-msg.is-note { border-left-color: var(--rule); font-size: 0.95rem; color: var(--ink-soft); }
+.ask-msg.is-note strong { color: var(--ink); font-weight: 600; }
+.ask-who { font-size: 0.8rem; font-variant: small-caps; text-transform: lowercase; letter-spacing: 0.08em; color: var(--ink-soft); margin: 0 0 0.2rem !important; }
+.ask-sub { font-size: 0.82rem; font-variant: small-caps; text-transform: lowercase; letter-spacing: 0.08em; color: var(--ink-soft); }
+.ask-calls { margin: 0.9rem 0 0.4rem; }
+.ask-calls .ask-sub { margin: 0 0 0.2rem; }
+.ask-calls .items { margin-top: 0; }
+.ask-pages, .ask-hint { font-size: 0.95rem; }
+.ask-hint { font-style: italic; color: var(--ink-soft); }
+.ask-dots span { animation: askdot 1.2s infinite; opacity: 0.2; }
+.ask-dots span:nth-child(2) { animation-delay: 0.2s; }
+.ask-dots span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes askdot { 0%, 100% { opacity: 0.2; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ask-dots span { animation: none; opacity: 1; } }
+
+.ask-starters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1.6rem 0 0; }
+.ask-starters[hidden] { display: none; }
+.ask-starter { font: inherit; font-size: 0.92rem; line-height: 1.35; text-align: left; padding: 0.45rem 0.75rem; border: 1px solid var(--rule-strong); background: transparent; color: var(--ink); cursor: pointer; border-radius: 0; }
+.ask-starter:hover { border-color: var(--red); color: var(--red); }
+.ask-form { margin: 0.8rem 0 0; }
+.ask-form textarea { display: block; width: 100%; box-sizing: border-box; font: inherit; font-size: 1.02rem; line-height: 1.45; padding: 0.65rem 0.75rem; border: 1px solid var(--rule-strong); background: #fff; color: var(--ink); resize: vertical; min-height: 5.2rem; border-radius: 0; }
+.ask-form textarea:focus { outline: 2px solid var(--red-line); outline-offset: 0; }
+.ask-bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin: 0.55rem 0 0; }
+.ask-count { font-size: 0.88rem; color: var(--ink-soft); }
+.ask-bar .btn[disabled] { opacity: 0.45; cursor: default; }
+.ask-left { font-size: 0.92rem; color: var(--ink-soft); margin: 0.9rem 0 0; }
+.ask-small { font-size: 0.85rem; color: var(--ink-soft); margin: 2rem 0 0; border-top: 1px solid var(--rule); padding-top: 0.8rem; }
+.ask-ts:empty { display: none; }
+.ask-ts { margin: 0.6rem 0 0; }
+.ask-notice { border: 1px solid var(--rule-strong); padding: 0.4rem 1.3rem 1rem; margin: 1.6rem 0 0; }
+.ask-notice h2 { font-size: 1.25rem; font-weight: 600; margin: 0.9rem 0 0.4rem; }
+.ask-notice li { margin: 0.6rem 0; }
+.find-ask { font-size: 0.95rem; color: var(--ink-soft); margin: 1.2rem 0 0; }
+.find-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem; margin: 1.8rem 0 0; }
+.find-choice { display: flex; flex-direction: column; padding: 0.3rem 1.3rem 1.1rem; border: 1px solid var(--rule-strong); color: var(--ink); text-decoration: none; background: #fff; }
+.find-choice:hover, .find-choice:focus-visible { border-color: var(--red); }
+.find-choice h2 { font-size: 1.3rem; font-weight: 600; margin: 0.9rem 0 0.4rem; }
+.find-choice p { margin: 0 0 1rem; color: var(--ink-soft); flex: 1; }
+.find-choice-go { color: var(--red); font-weight: 600; }
+.find-choice:hover .find-choice-go { text-decoration: underline; }
+@media (max-width: 700px) { .find-choices { grid-template-columns: minmax(0, 1fr); } }
+
 @media (max-width: 1360px) {
   .brand-sub { display: none; }
 }

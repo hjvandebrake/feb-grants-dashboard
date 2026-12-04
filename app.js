@@ -811,7 +811,29 @@
   }
 
   function viewFind(sub, b, qp) {
-    return sub === 'results' ? viewFindResults(qp) : viewFindSurvey();
+    if (sub === 'ask') return viewAsk();
+    if (sub === 'results') return viewFindResults(qp);
+    if (sub === 'survey') return viewFindSurvey();
+    return viewFindStart();
+  }
+
+  // The start: choose between the quick questions and the assistant.
+  function viewFindStart() {
+    var n = findQuestions().length;
+    function choice(href, title, text, go) {
+      return h('a', { class: 'find-choice', href: href },
+        h('h2', null, title), h('p', null, text), h('span', { class: 'find-choice-go' }, go, ' \u2192'));
+    }
+    return h('div', { class: 'narrow' },
+      pageHead('Find a grant', 'Two ways to find the grant calls that fit you. Pick the one you like.'),
+      h('div', { class: 'find-choices' },
+        choice('#/find/survey', 'Answer ' + n + ' quick questions',
+          'Click through ' + n + ' short questions about your career stage, field and plans, and get a list of the calls that fit. You can change your answers afterwards.',
+          'Start the questions'),
+        choice('#/find/ask', 'Ask the assistant',
+          'Tell an AI assistant what you are looking for, or give it your ORCID iD or UG staff page. It suggests calls and answers your questions about grants.',
+          'Ask the assistant')),
+      h('p', { class: 'aside-p' }, 'Rather browse? See ', h('a', { href: '#/calls' }, 'all grant calls'), ' or the ', h('a', { href: '#/timeline' }, 'timeline'), '.'));
   }
 
   // Step 1: a short survey, one question at a time.
@@ -847,9 +869,9 @@
     }
     show(Math.min(Math.max(state.fStep || 0, 0), qs.length - 1), false);
     return h('div', { class: 'narrow' },
-      pageHead('Find a grant', 'Answer ' + qs.length + ' short questions and see the grant calls that fit you. You can change your answers on the next page.'),
+      pageHead('Quick questions', 'Answer ' + qs.length + ' short questions and see the grant calls that fit you. You can change your answers on the next page.', 'Find a grant'),
       box,
-      h('p', { class: 'aside-p' }, 'Rather browse? See ', h('a', { href: '#/calls' }, 'all grant calls'), ' or the ', h('a', { href: '#/timeline' }, 'timeline'), '.'));
+      h('p', { class: 'aside-p' }, 'Rather browse? See ', h('a', { href: '#/calls' }, 'all grant calls'), ' or the ', h('a', { href: '#/timeline' }, 'timeline'), '. Rather describe what you need in your own words? ', h('a', { href: '#/find/ask' }, 'Ask the assistant'), '.'));
   }
 
   // Step 2: the matching calls, with the answers on the side, each one easy to change.
@@ -891,9 +913,10 @@
       h('div', { class: 'ans-list' }, findQuestions().map(answerRow)),
       h('p', { class: 'find-form-end' },
         h('button', {
-          type: 'button', class: 'linkish', onclick: function () { resetFind(); location.hash = '#/find'; }
+          type: 'button', class: 'linkish', onclick: function () { resetFind(); location.hash = '#/find/survey'; }
         }, 'Start again')),
-      h('p', { class: 'find-jump' }, jump));
+      h('p', { class: 'find-jump' }, jump),
+      h('p', { class: 'find-ask' }, 'Not sure? ', h('a', { href: '#/find/ask' }, 'Ask the assistant'), '.'));
     var content = [
       pageHead('Grant calls for you', 'The calls that fit your answers, best match first. Within a question a call needs to fit one of your answers; across questions it needs to fit all of them.', 'Find a grant'),
       res
@@ -2077,6 +2100,310 @@
     return h('div', { class: 'narrow' }, c);
   }
 
+  /* ---------- Ask the grants assistant ---------- */
+  // Part of Find a grant. The page talks to a small Cloudflare Worker (worker/ in the project), which adds the site data and asks
+  // Claude. The conversation lives only in this page's memory: nothing is stored in the browser or on a server.
+
+  var ASK_API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://127.0.0.1:8787' : 'https://feb-grants-assistant.feb-grants-assistant.workers.dev';
+  var ASK_TURNSTILE_KEY = '0x4AAAAAAGfqbfK6bp8RLrk2'; // public site key of the Turnstile widget "FEB Grants assistant"
+  var ASK_CONSENT = 'febgrants.ask.consent';
+  var ASK_STARTERS = [
+    ['Ask me a few questions', 'Please ask me a few short questions to find grants that fit me.'],
+    ['How does the Veni work, and when is the next deadline?', 'How does the Veni work, and when is the next deadline?'],
+    ['Which small grants pay for data collection?', 'Which small grants pay for data collection?']
+  ];
+  var ASK_GREETING = 'Hello! I can help you find the grant calls on this site that fit you, and answer your questions about research grants: ' +
+    'how a scheme works, when to apply, or which grants suit the next step in your career.\n\n' +
+    'To give good suggestions, I need to know a bit about you. You can:\n' +
+    '- paste your ORCID iD or the link to your UG staff page here, and I will read that public profile;\n' +
+    '- tell me about yourself: your career stage, your field, and what you want funding for;\n' +
+    '- or let me ask you a few short questions.';
+  // An ORCID iD or a staff page on www.rug.nl in a message is looked up before the message is sent.
+  var ASK_PROFILE_RE = /(?:https?:\/\/)?(?:www\.)?rug\.nl\/staff\/[^\s,;()<>"']+|\b\d{4}-\d{4}-\d{4}-\d{3}[\dXx]\b/i;
+  var ASK_PAGES = {
+    find: ['Find a grant', '#/find'], calls: ['Grant calls', '#/calls'], timeline: ['Timeline', '#/timeline'],
+    guides: ['Scheme guides and tips', '#/guides'], grants: ['Past grants at FEB', '#/grants'],
+    apply: ['How to apply', '#/apply'], about: ['About this site', '#/about']
+  };
+  var ask = { status: null, session: null, messages: [], view: [], profile: null, turnsLeft: 12, busy: false, draft: '' };
+
+  function askPost(path, body) {
+    return fetch(ASK_API + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (d) { d._status = r.status; return d; });
+      }, function () { return { error: 'The assistant cannot be reached right now. Please try again later, or use Find a grant.', _status: 0 }; });
+  }
+
+  function askStatus() {
+    if (ask.status) return Promise.resolve(ask.status);
+    return fetch(ASK_API + '/status').then(function (r) { return r.json(); }).then(function (s) { ask.status = s; return s; },
+      function () { return { ok: false, error: 'The assistant cannot be reached right now. Please try again later, or use Find a grant.' }; });
+  }
+
+  function askTurnstile(holder) {
+    return new Promise(function (resolve, reject) {
+      function go() {
+        window.turnstile.render(holder, {
+          sitekey: ASK_TURNSTILE_KEY, appearance: 'interaction-only', action: 'ask',
+          callback: resolve, 'error-callback': function () { reject(new Error('turnstile')); }
+        });
+      }
+      if (window.turnstile) { go(); return; }
+      var s = document.createElement('script');
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      s.async = true;
+      s.onload = go;
+      s.onerror = function () { reject(new Error('turnstile')); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function askSession(holder) {
+    if (ask.session) return Promise.resolve(ask.session);
+    var token = ask.status && ask.status.turnstile && ASK_TURNSTILE_KEY ? askTurnstile(holder) : Promise.resolve('');
+    return token.then(function (t) { return askPost('/session', { turnstile: t }); })
+      .then(function (d) {
+        if (!d.session) throw new Error(d.error || 'session');
+        ask.session = d.session;
+        return d.session;
+      });
+  }
+
+  function askNewConversation() {
+    ask.messages = [];
+    ask.view = [];
+    ask.profile = null;
+    ask.turnsLeft = 12;
+  }
+
+  // Plain text from the assistant: blank lines split paragraphs, lines starting with "- " make a list.
+  function askText(text) {
+    var out = [];
+    String(text || '').split(/\n\s*\n/).forEach(function (block) {
+      var lines = block.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+      var list = null, para = [];
+      function flush() { if (para.length) { out.push(h('p', null, para.join(' '))); para = []; } }
+      lines.forEach(function (l) {
+        var m = l.match(/^[-•*]\s+(.*)$/);
+        if (m) { flush(); if (!list) { list = h('ul', { class: 'plain' }); out.push(list); } list.appendChild(h('li', null, m[1])); }
+        else { list = null; para.push(l); }
+      });
+      flush();
+    });
+    return out;
+  }
+
+  function askCallList(ids) {
+    var list = ids.map(function (id) { return DATA.calls.filter(function (c) { return c.id === id; })[0]; }).filter(Boolean);
+    return list.length ? h('div', { class: 'ask-calls' }, h('p', { class: 'ask-sub' }, list.length === 1 ? 'The call' : 'The calls'), callItems(list, {})) : null;
+  }
+
+  function askPageLinks(keys) {
+    var links = keys.map(function (k) {
+      if (ASK_PAGES[k]) return h('a', { href: ASK_PAGES[k][1] }, ASK_PAGES[k][0]);
+      var g = k.indexOf('guide:') === 0 && GUIDES[k.slice(6)];
+      return g ? h('a', { href: '#/guide/' + g.id }, 'Guide: ' + shortGuideTitle(g)) : null;
+    }).filter(Boolean);
+    if (!links.length) return null;
+    var p = h('p', { class: 'ask-pages' }, h('span', { class: 'ask-sub' }, 'See also '));
+    links.forEach(function (a, i) { if (i) p.appendChild(document.createTextNode(' · ')); p.appendChild(a); });
+    return p;
+  }
+
+  function askMessage(m) {
+    if (m.role === 'user') return h('div', { class: 'ask-msg is-user' }, h('p', { class: 'ask-who' }, 'You'), askText(m.text));
+    if (m.role === 'error') return h('div', { class: 'ask-msg is-error', role: 'alert' }, h('p', null, m.text));
+    if (m.role === 'note') return h('div', { class: 'ask-msg is-note' }, h('p', null, m.text));
+    return h('div', { class: 'ask-msg is-bot' },
+      h('p', { class: 'ask-who' }, 'Assistant'),
+      h('div', { class: 'ask-body' }, askText(m.reply)),
+      askCallList(m.calls || []),
+      askPageLinks(m.pages || []),
+      m.askProfile ? h('p', { class: 'ask-hint' }, 'You can paste your ORCID iD or the link to your UG staff page in the box below.') : null);
+  }
+
+  // Part of Find a grant (#/find/ask). The assistant opens with a greeting that offers the ways to start. An ORCID iD or a
+  // UG staff page link typed in the chat is looked up first, and the visitor sees the exact text the assistant reads.
+  function viewAsk() {
+    var head = pageHead('Ask the assistant', 'Tell the assistant what you are looking for, or ask it anything about research grants. It knows every call on this site.', 'Find a grant');
+    var back = h('p', { class: 'aside-p' }, 'Rather answer a few quick questions? ', h('a', { href: '#/find/survey' }, 'Go to the quick questions'), '.');
+    if (safeGet(sessionStorage, ASK_CONSENT) !== '1') return askConsent(head, back);
+
+    var thread = h('div', { class: 'ask-thread', 'aria-live': 'polite' });
+    var area = h('textarea', { id: 'ask-input', rows: '3', maxlength: '1200', placeholder: 'Type your message, or paste your ORCID iD or the link to your UG staff page.' });
+    var counter = h('span', { class: 'ask-count' });
+    var send = h('button', { type: 'submit', class: 'btn btn-main' }, 'Send');
+    var tsHolder = h('div', { class: 'ask-ts' });
+    var left = h('p', { class: 'ask-left' });
+    var starters = h('div', { class: 'ask-starters' });
+    var off = h('p', { class: 'note', hidden: true });
+    area.value = ask.draft;
+
+    function profileCard(m) {
+      if (m.removed) return h('div', { class: 'ask-msg is-note' }, h('p', null, 'Profile removed. The assistant no longer uses it.'));
+      if (m.replaced) return h('div', { class: 'ask-msg is-note' }, h('p', null, 'Read ' + m.label + ', later replaced by another profile.'));
+      return h('div', { class: 'ask-msg is-note' },
+        h('p', null, 'Read your public profile: ', h('strong', null, m.label), '. The assistant uses it from now on.'),
+        h('details', { class: 'ask-prof-read' }, h('summary', null, 'What the assistant reads'), h('pre', null, m.text)),
+        h('p', null, h('button', {
+          type: 'button', class: 'linkish', onclick: function () {
+            if (ask.profile && ask.profile.card === m) ask.profile = null;
+            m.removed = true;
+            render();
+          }
+        }, 'Remove the profile')));
+    }
+
+    function render() {
+      thread.replaceChildren(askMessage({ role: 'assistant', reply: ASK_GREETING }));
+      ask.view.forEach(function (m) { thread.appendChild(m.role === 'profile' ? profileCard(m) : askMessage(m)); });
+      if (ask.busy) {
+        thread.appendChild(h('div', { class: 'ask-msg is-bot is-busy' }, h('p', { class: 'ask-who' }, 'Assistant'),
+          h('p', { class: 'ask-dots' }, ask.busy === 'profile' ? 'Reading your public profile' : 'Thinking', h('span', null, '.'), h('span', null, '.'), h('span', null, '.'))));
+      }
+      starters.hidden = ask.view.length > 0;
+      send.disabled = !!ask.busy || ask.turnsLeft <= 0;
+      area.disabled = ask.turnsLeft <= 0;
+      counter.textContent = area.value.length > 900 ? (1200 - area.value.length) + ' characters left' : '';
+      left.replaceChildren();
+      append(left, [
+        ask.turnsLeft < 12 ? plural(ask.turnsLeft, 'question', 'questions') + ' left in this conversation. ' : '',
+        ask.view.length ? h('button', { type: 'button', class: 'linkish', onclick: function () { askNewConversation(); render(); area.focus(); } }, 'Start a new conversation') : null]);
+    }
+
+    function scrollToLast() {
+      var last = thread.lastElementChild;
+      if (last) last.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    // Resolves to null when the profile was read, or to a message saying why not.
+    function lookupProfile(query, at, quiet) {
+      var tries = 0;
+      function go() {
+        return askSession(tsHolder).then(function (session) { return askPost('/profile', { session: session, query: query }); })
+          .then(function (d) {
+            if (d._status === 401 && d.code === 'session' && tries++ === 0) { ask.session = null; return go(); }
+            return d;
+          });
+      }
+      return go().then(function (d) {
+        if (!d.profile) return d.error || 'That profile could not be read.';
+        var card = quiet && ask.profile ? ask.profile.card : { role: 'profile', label: d.profile.label, text: d.profile.text };
+        if (!quiet) {
+          if (ask.profile && ask.profile.card) ask.profile.card.replaced = true;
+          ask.view.push(card);
+        }
+        ask.profile = { label: d.profile.label, source: d.profile.source, text: d.profile.text, sig: d.profile.sig, query: query, at: at, card: card };
+        return null;
+      }, function () { return 'The profile could not be looked up right now.'; });
+    }
+
+    function submit(text) {
+      text = String(text || '').trim();
+      if (!text || ask.busy || ask.turnsLeft <= 0) return;
+      ask.view = ask.view.filter(function (m) { return m.role !== 'error'; });
+      var before = { profile: ask.profile, view: ask.view.length };
+      ask.messages.push({ role: 'user', content: text });
+      ask.view.push({ role: 'user', text: text });
+      area.value = '';
+      ask.draft = '';
+      var at = ask.messages.length - 1;
+      var found = text.match(ASK_PROFILE_RE);
+      var asked = found ? found[0].replace(/[.,;:!?]+$/, '') : '';
+      var query = asked && !(ask.profile && ask.profile.query === asked) ? asked : null;
+      ask.busy = query ? 'profile' : true;
+      render();
+
+      function failed(msg) {
+        ask.busy = false;
+        ask.messages.pop();
+        ask.view.length = before.view;
+        if (ask.profile !== before.profile) {
+          if (ask.profile && ask.profile.card) ask.profile.card.removed = true;
+          ask.profile = before.profile;
+          if (ask.profile && ask.profile.card) ask.profile.card.replaced = false;
+        }
+        area.value = text;
+        ask.view.push({ role: 'error', text: msg });
+        render();
+        scrollToLast();
+      }
+
+      var tries = 0;
+      function attempt() {
+        return askSession(tsHolder).then(function (session) {
+          var body = { session: session, messages: ask.messages };
+          if (ask.profile) body.profile = { source: ask.profile.source, text: ask.profile.text, sig: ask.profile.sig, at: ask.profile.at };
+          return askPost('/chat', body);
+        }).then(function (d) {
+          if (d._status === 401 && d.code === 'session' && tries++ === 0) {
+            ask.session = null;
+            if (!ask.profile) return attempt();
+            return lookupProfile(ask.profile.query, ask.profile.at, true).then(function (err) { if (err) ask.profile = null; return attempt(); });
+          }
+          return d;
+        });
+      }
+
+      (query ? lookupProfile(query, at, false) : Promise.resolve(null)).then(function (err) {
+        if (err) ask.view.push({ role: 'note', text: err });
+        ask.busy = true;
+        render();
+        return attempt();
+      }).then(function (d) {
+        if (d.reply !== undefined && d.message) {
+          ask.busy = false;
+          ask.messages.push(d.message);
+          ask.view.push({ role: 'assistant', reply: d.reply, calls: d.calls, pages: d.pages, askProfile: d.askProfile });
+          ask.turnsLeft = d.turnsLeft;
+          render();
+          scrollToLast();
+        } else {
+          if (d.code === 'turns') ask.turnsLeft = 0;
+          failed(d.error || 'Something went wrong. Please try again.');
+        }
+      }, function (e) {
+        failed(e && e.message && e.message.length > 20 ? e.message : 'The assistant could not start. Please reload the page and try again.');
+      });
+    }
+
+    area.addEventListener('input', function () { ask.draft = area.value; render(); });
+    area.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(area.value); }
+    });
+    ASK_STARTERS.forEach(function (s) {
+      starters.appendChild(h('button', { type: 'button', class: 'ask-starter', onclick: function () { submit(s[1]); } }, s[0]));
+    });
+
+    var form = h('form', { class: 'ask-form', onsubmit: function (e) { e.preventDefault(); submit(area.value); } },
+      h('label', { class: 'sr-only', for: 'ask-input' }, 'Your message'),
+      area,
+      h('div', { class: 'ask-bar' }, h('div', null, counter), send),
+      tsHolder);
+
+    askStatus().then(function (s) {
+      if (!s.ok) { off.textContent = s.error; off.hidden = false; form.hidden = true; starters.hidden = true; thread.hidden = true; }
+    });
+    render();
+
+    return h('div', { class: 'narrow' }, head, off, thread, starters, form, left,
+      h('p', { class: 'ask-small' }, 'Answers come from Claude, an AI model, in the United States, and can be wrong. Share only public information, check the call page, and contact the FEB funding officer before you apply.'),
+      back);
+  }
+
+  function askConsent(head, back) {
+    return h('div', { class: 'narrow' }, head,
+      h('section', { class: 'ask-notice', 'aria-labelledby': 'ask-notice-h' },
+        h('h2', { id: 'ask-notice-h' }, 'Before you start'),
+        h('ul', { class: 'plain' },
+          h('li', null, h('strong', null, 'Your messages go to the United States. '), 'Everything you type, and any public profile you add, is sent to Claude, an AI model by Anthropic, in the United States.'),
+          h('li', null, h('strong', null, 'Share only public information. '), 'No unpublished research ideas, personal details, information about other people, or anything confidential.'),
+          h('li', null, h('strong', null, 'Nothing is kept on this site. '), 'The conversation disappears when you leave or reload the page.'),
+          h('li', null, h('strong', null, 'Answers can be wrong. '), 'Check the call page and the funder’s website, and contact the FEB funding officer before you apply.')),
+        h('p', null, h('button', { type: 'button', class: 'btn btn-main', onclick: function () { safeSet(sessionStorage, ASK_CONSENT, '1'); route(); } }, 'I understand, start'))),
+      back);
+  }
+
   /* ---------- Tooltip ---------- */
 
   function bindTip(el, title, lines) {
@@ -2199,6 +2526,7 @@
     // Links from earlier versions of the site.
     if (name === 'won' || name === 'experience') { location.replace('#/grants'); return; }
     if (name === 'deadlines') { location.replace('#/timeline'); return; }
+    if (name === 'ask') { location.replace('#/find/ask'); return; }
     if (name === 'timeline' && qp.get('dept') && dept(qp.get('dept'))) { location.replace('#/timeline/' + qp.get('dept')); return; }
     if (name === 'calls' && !path[1]) {
       if (qp.get('status') && STATUS_TO_SUB[qp.get('status')]) { location.replace('#/calls/' + STATUS_TO_SUB[qp.get('status')]); return; }
