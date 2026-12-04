@@ -84,12 +84,13 @@ small { font-size: 0.85rem; }
 .brand-name { font-weight: 700; font-size: 1.2rem; line-height: 1.2; }
 .brand-sub { font-size: 0.84rem; color: var(--ink-soft); line-height: 1.3; }
 
-.nav { list-style: none; margin: 0; padding: 0; display: flex; gap: 1.6rem; }
+.nav { list-style: none; margin: 0; padding: 0; display: flex; gap: 1.5rem; }
 .nav a {
   display: block;
   padding: 0.3rem 0;
   color: var(--ink);
   font-size: 1rem;
+  white-space: nowrap;
   text-decoration: none;
   border-bottom: 2px solid transparent;
 }
@@ -358,16 +359,32 @@ label.check { display: inline-flex; align-items: baseline; gap: 0.45rem; font-si
 .find-form { margin: 0; }
 fieldset.q { border: 0; margin: 0 0 1.35rem; padding: 0; min-width: 0; }
 .find-intro { margin: -0.6rem 0 0.9rem; }
-.q-fold { border-bottom: 1px solid var(--rule); }
-.q-fold > summary { cursor: pointer; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 0.6rem; padding: 0.6rem 0.1rem 0.6rem 0; }
-.q-fold > summary::-webkit-details-marker { display: none; }
-.q-fold > summary::after { content: "+"; grid-column: 2; grid-row: 1; color: var(--ink-soft); font-size: 1.05rem; line-height: 1.3; }
-.q-fold[open] > summary::after { content: "\2212"; }
-.q-fold > summary:hover .q-name, .q-fold > summary:focus-visible .q-name { color: var(--red); }
-.q-name { grid-column: 1; grid-row: 1; font-weight: 600; font-size: 1rem; line-height: 1.3; }
-.q-ans { grid-column: 1; grid-row: 2; font-size: 0.85rem; color: var(--red); line-height: 1.35; }
-.q-ans:empty { display: none; }
-.q-fold > fieldset.q { margin: 0 0 0.9rem; }
+.survey { margin: 0.4rem 0 0; }
+.survey-step { font-size: 0.85rem; font-variant: small-caps; text-transform: lowercase; letter-spacing: 0.08em; color: var(--ink-soft); margin: 0 0 0.45rem; }
+.survey-bar { height: 2px; background: var(--rule); margin: 0 0 1.6rem; }
+.survey-bar > span { display: block; height: 2px; background: var(--red); }
+.survey-q { font-size: 1.65rem; line-height: 1.25; font-weight: 600; margin: 0 0 0.5rem; }
+.survey-q:focus, .survey-q:focus-visible { outline: none; }
+.survey-hint { color: var(--ink-soft); margin: 0 0 1.2rem; }
+fieldset.survey-opts { margin: 0; }
+.survey-opts .q-opt { font-size: 1.06rem; padding: 0.6rem 0; gap: 0.75rem; border-bottom: 1px solid var(--rule); }
+.survey-opts .q-opt:first-of-type { border-top: 1px solid var(--rule); }
+.survey-opts .q-opt:hover { color: var(--red); }
+.survey-opts .q-opt small { font-size: 0.9rem; margin-top: 0.1rem; }
+.survey-opts .q-opt input { width: 1.05rem; height: 1.05rem; top: 2px; }
+.survey-nav { display: flex; align-items: center; gap: 1.5rem; margin: 1.6rem 0 0; }
+.btn-main { background: var(--ink); color: var(--paper); }
+.btn-main:hover { background: var(--red); border-color: var(--red); color: var(--paper); }
+.survey-skip { margin: 2rem 0 0; font-size: 0.92rem; }
+.survey-skip .linkish { color: var(--ink-soft); }
+.ans-list { border-top: 1px solid var(--rule); }
+.ans-row { padding: 0.6rem 0; border-bottom: 1px solid var(--rule); }
+.ans-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6rem; }
+.ans-label { font-size: 0.86rem; color: var(--ink-soft); }
+.ans-change { font-size: 0.86rem; }
+.ans-val { display: block; font-weight: 600; line-height: 1.35; margin-top: 0.1rem; }
+.ans-val.is-any { font-weight: 400; color: var(--ink-soft); }
+fieldset.ans-edit { margin: 0.55rem 0 0.2rem; }
 fieldset.q legend { font-weight: 600; font-size: 1rem; padding: 0; margin: 0 0 0.35rem; }
 .q-opt { display: flex; align-items: baseline; gap: 0.5rem; padding: 0.14rem 0; cursor: pointer; font-size: 0.95rem; line-height: 1.35; }
 .q-opt input { margin: 0 0 0 1px; flex: none; position: relative; top: 1px; }
@@ -541,8 +558,13 @@ ol.plan li { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: 1re
 
 /* ---------- Narrower screens ---------- */
 
-@media (max-width: 1180px) {
+@media (max-width: 1360px) {
   .brand-sub { display: none; }
+}
+
+@media (max-width: 1100px) {
+  .nav { gap: 1rem; }
+  .nav a { font-size: 0.93rem; }
 }
 
 @media (max-width: 1100px) {

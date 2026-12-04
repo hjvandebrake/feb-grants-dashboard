@@ -29,6 +29,7 @@
     fWhen: '12',
     fFields: [],
     fKind: [],
+    fStep: 0,
     fSort: 'match'
   };
 
@@ -664,11 +665,11 @@
           return h('li', null, h('a', { href: '#/calls/dept/' + p.id }, p.dept));
         }))),
       h('section', { class: 'home-col' },
-        h('h2', null, 'Main schemes'),
+        h('h2', null, 'Scheme guides and tips'),
         h('ul', { class: 'plain-links' }, MAIN_SCHEMES.filter(function (id) { return GUIDES[id]; }).map(function (id) {
           return h('li', null, h('a', { href: '#/guide/' + id }, shortGuideTitle(GUIDES[id])));
         })),
-        h('p', null, h('a', { href: '#/guides' }, 'All ' + DATA.guides.length + ' schemes'))),
+        h('p', null, h('a', { href: '#/guides' }, 'All ' + DATA.guides.length + ' scheme guides'))),
       h('section', { class: 'home-col' },
         h('h2', null, 'Past grants at FEB'),
         h('p', null, 'Who at FEB received which grant in the last five years, so you can ask a colleague who has been through the same scheme.'),
@@ -762,63 +763,119 @@
     return picked.join(', ');
   }
 
-  function question(key, legend, options, multi, onChange, hint, refreshers) {
-    var ans = h('span', { class: 'q-ans' });
-    var refresh = function () { ans.textContent = answerText(key, options, multi); };
-    refresh();
-    refreshers.push(refresh);
-    var det = h('details', { class: 'q-fold' },
-      h('summary', null, h('span', { class: 'q-name' }, legend), ans),
-      h('fieldset', { class: 'q' }, h('legend', { class: 'sr-only' }, legend),
-        hint ? h('p', { class: 'q-hint' }, hint) : null,
-        multi ? checkOpts(key, options, onChange) : radioOpts(key, options, onChange)));
-    return det;
+  function findQuestions() {
+    var any = 'Choose one or more, or skip this question.';
+    return [
+      { key: 'fStage', title: 'What is your career stage?', label: 'Career stage', multi: false,
+        options: [['', 'Any stage', 'Show the calls for every stage.']].concat(FIND_STAGES.map(function (s) { return [s.id, s.label, s.hint]; })),
+        hint: 'You will see only the calls that accept researchers at your stage.' },
+      { key: 'fFunds', title: 'What do you want funded?', label: 'What to fund', multi: true,
+        options: DATA.funds.map(function (f) { return [f.id, f.label, f.hint, f.short]; }), hint: any },
+      { key: 'fSize', title: 'What size of grant are you looking for?', label: 'Size of grant', multi: true,
+        options: (DATA.sizes || []).map(function (f) { return [f.id, f.label]; }), hint: 'The most one grant can give. ' + any },
+      { key: 'fKind', title: 'What kind of grant are you looking for?', label: 'Kind of grant', multi: true,
+        options: FIND_KIND.map(function (k) { return [k[0], k[1], k[2], { individual: 'Individual grant', joint: 'Joint grant', society: 'Partners from society' }[k[0]]]; }), hint: any },
+      { key: 'fFields', title: 'Which field do you work in?', label: 'Field (department)', multi: true,
+        options: DATA.programmes.map(function (x) { return [x.id, x.dept, '', x.short]; }),
+        hint: 'Choose your department, or more than one. You will see the calls for these fields and the calls open to every field; funders of other fields are left out.' },
+      { key: 'fThemes', title: 'Is your work on one of these topics?', label: 'Topic', multi: true,
+        options: DATA.themes.map(function (t) { return [t.id, t.label]; }),
+        hint: 'If you choose a topic, you will see only the calls on that topic. Skip this question to see calls on any topic.' },
+      { key: 'fWhen', title: 'When do you want to apply?', label: 'When', multi: false, options: FIND_WHEN }
+    ];
   }
 
   function resetFind() {
     state.fStage = ''; state.fFunds = []; state.fThemes = []; state.fSize = []; state.fWhen = '12';
-    state.fFields = []; state.fKind = []; state.fSort = 'match';
+    state.fFields = []; state.fKind = []; state.fSort = 'match'; state.fStep = 0;
   }
 
-  function viewFind(a, b, qp) {
+  function viewFind(sub, b, qp) {
+    return sub === 'results' ? viewFindResults(qp) : viewFindSurvey();
+  }
+
+  // Step 1: a short survey, one question at a time.
+  function viewFindSurvey() {
+    var qs = findQuestions();
+    var box = h('section', { class: 'survey', 'aria-labelledby': 'survey-q' });
+    function finish() {
+      state.fStep = 0;
+      location.hash = '#/find/results' + findQuery();
+    }
+    function noop() { /* answers are read when the survey ends */ }
+    function show(i, focus) {
+      state.fStep = i;
+      var q = qs[i];
+      var last = i === qs.length - 1;
+      var head = h('h2', { class: 'survey-q', id: 'survey-q', tabindex: '-1' }, q.title);
+      var form = h('form', {
+        class: 'survey-form', onsubmit: function (e) { e.preventDefault(); if (last) finish(); else show(i + 1, true); }
+      },
+        h('fieldset', { class: 'q survey-opts' }, h('legend', { class: 'sr-only' }, q.title),
+          q.multi ? checkOpts(q.key, q.options, noop) : radioOpts(q.key, q.options, noop)),
+        h('div', { class: 'survey-nav' },
+          h('button', { type: 'submit', class: 'btn btn-main' }, last ? 'Show the grants' : 'Next'),
+          i > 0 ? h('button', { type: 'button', class: 'linkish', onclick: function () { show(i - 1, true); } }, 'Back') : null));
+      box.replaceChildren(
+        h('p', { class: 'survey-step' }, 'Question ' + (i + 1) + ' of ' + qs.length),
+        h('div', { class: 'survey-bar', 'aria-hidden': 'true' }, h('span', { style: 'width:' + Math.round((i + 1) / qs.length * 100) + '%' })),
+        head,
+        q.hint ? h('p', { class: 'survey-hint' }, q.hint) : null,
+        form,
+        last ? null : h('p', { class: 'survey-skip' }, h('button', { type: 'button', class: 'linkish', onclick: finish }, 'Skip the other questions and show the grants')));
+      if (focus) { head.focus(); window.scrollTo(0, 0); }
+    }
+    show(Math.min(Math.max(state.fStep || 0, 0), qs.length - 1), false);
+    return h('div', { class: 'narrow' },
+      pageHead('Find a grant', 'Answer ' + qs.length + ' short questions and see the grant calls that fit you. You can skip any question, and change your answers on the next page.'),
+      box,
+      h('p', { class: 'aside-p' }, 'Rather browse? See ', h('a', { href: '#/calls' }, 'all grant calls'), ' or the ', h('a', { href: '#/timeline' }, 'timeline'), '.'));
+  }
+
+  // Step 2: the matching calls, with the answers on the side, each one easy to change.
+  function viewFindResults(qp) {
     readFindParams(qp);
     var res = h('div', { class: 'find-res', id: 'find-res', tabindex: '-1' });
     var count = h('p', { class: 'count', 'aria-live': 'polite' });
     var jump = h('a', { href: '#find-res', onclick: jumpTo('find-res') }, 'Show the calls');
     var refreshers = [];
     function update() {
-      try { history.replaceState(null, '', '#/find' + findQuery()); } catch (e) { /* file:// or old browser */ }
+      try { history.replaceState(null, '', '#/find/results' + findQuery()); } catch (e) { /* file:// or old browser */ }
       refreshers.forEach(function (f) { f(); });
       renderFind(res, count, jump);
     }
-    function q(key, legend, options, multi, hint) { return question(key, legend, options, multi, update, hint, refreshers); }
-
-    var form = h('form', { class: 'find-form', onsubmit: function (e) { e.preventDefault(); } },
-      q('fStage', 'Your career stage', [['', 'Any stage']].concat(FIND_STAGES.map(function (s) { return [s.id, s.label, s.hint]; })), false),
-      q('fFunds', 'What do you want funded?', DATA.funds.map(function (f) { return [f.id, f.label, '', f.short]; }), true, 'Choose one or more.'),
-      q('fSize', 'What size of grant are you looking for?', (DATA.sizes || []).map(function (f) { return [f.id, f.label]; }), true, 'The most one grant can give. Choose one or more.'),
-      q('fKind', 'Kind of grant', FIND_KIND.map(function (k) { return [k[0], k[1], k[2], { individual: 'Individual grant', joint: 'Joint grant', society: 'Partners from society' }[k[0]]]; }), true, 'Choose one or more.'),
-      q('fFields', 'Field (department)', DATA.programmes.map(function (x) { return [x.id, x.dept, '', x.short]; }), true,
-        'Shows the calls for these fields and the calls open to every field. Leaves out funders of other fields, such as an accounting society or an economics association.'),
-      q('fThemes', 'Topic', DATA.themes.map(function (t) { return [t.id, t.label]; }), true, 'Shows only the calls on these topics.'),
-      q('fWhen', 'When do you want to apply?', FIND_WHEN, false),
+    function answerRow(q) {
+      var opts = q.options.map(function (o) { return [o[0], o[1], '', o[3]]; });
+      var val = h('span', { class: 'ans-val' });
+      var editor = h('fieldset', { class: 'q ans-edit', hidden: true }, h('legend', { class: 'sr-only' }, q.label),
+        q.multi ? checkOpts(q.key, opts, update) : radioOpts(q.key, opts, update));
+      var btn = h('button', { type: 'button', class: 'linkish ans-change', 'aria-expanded': 'false' }, 'Change', h('span', { class: 'sr-only' }, ' ' + q.label.toLowerCase()));
+      btn.addEventListener('click', function () {
+        var open = editor.hidden;
+        editor.hidden = !open;
+        btn.firstChild.textContent = open ? 'Done' : 'Change';
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      function refresh() {
+        var t = answerText(q.key, q.options, q.multi);
+        val.textContent = t || 'Any';
+        val.classList.toggle('is-any', !t);
+      }
+      refresh();
+      refreshers.push(refresh);
+      return h('div', { class: 'ans-row' }, h('div', { class: 'ans-head' }, h('span', { class: 'ans-label' }, q.label), btn), val, editor);
+    }
+    var side = h('aside', { class: 'side find-side', 'aria-labelledby': 'find-q' },
+      h('h2', { class: 'find-title', id: 'find-q' }, 'Your search'),
+      h('p', { class: 'q-hint find-intro' }, 'Change any answer and the list updates at once.'),
+      h('div', { class: 'ans-list' }, findQuestions().map(answerRow)),
       h('p', { class: 'find-form-end' },
         h('button', {
-          type: 'button', class: 'linkish', onclick: function () {
-            resetFind();
-            try { history.replaceState(null, '', '#/find'); } catch (e) { /* ignore */ }
-            main.replaceChildren(viewFind());
-            drawBrushes();
-          }
-        }, 'Clear all answers')),
+          type: 'button', class: 'linkish', onclick: function () { resetFind(); location.hash = '#/find'; }
+        }, 'Start again')),
       h('p', { class: 'find-jump' }, jump));
-
-    var side = h('aside', { class: 'side find-side', 'aria-labelledby': 'find-q' },
-      h('h2', { class: 'find-title', id: 'find-q' }, 'Answer these questions'),
-      h('p', { class: 'q-hint find-intro' }, 'Every question is optional. Open one to answer it; you can choose several answers to most.'),
-      form);
     var content = [
-      pageHead('Find a grant', 'Answer a few questions to see the calls that fit. The list updates as you choose. Within a question, a call needs to fit one of your answers; across questions, it needs to fit all of them.'),
+      pageHead('Grant calls for you', 'The calls that fit your answers, best match first. Within a question a call needs to fit one of your answers; across questions it needs to fit all of them.', 'Find a grant'),
       res
     ];
     renderFind(res, count, jump);
@@ -923,8 +980,8 @@
         return h('li', null, h('button', {
           type: 'button', class: 'linkish', onclick: function () {
             t[1]();
-            try { history.replaceState(null, '', '#/find' + findQuery()); } catch (e) { /* ignore */ }
-            main.replaceChildren(viewFind());
+            try { history.replaceState(null, '', '#/find/results' + findQuery()); } catch (e) { /* ignore */ }
+            main.replaceChildren(viewFind('results'));
             drawBrushes();
           }
         }, t[0].charAt(0).toUpperCase() + t[0].slice(1)));
@@ -1660,7 +1717,7 @@
         })
       });
     });
-    return sideNav('Schemes', groups, cur ? shortGuideTitle(cur) : 'All schemes');
+    return sideNav('Scheme guides and tips', groups, cur ? shortGuideTitle(cur) : 'All scheme guides');
   }
 
   function guideFacts(g) {
@@ -1675,8 +1732,8 @@
   }
 
   function viewGuides() {
-    var content = [pageHead('Schemes',
-      'Guides to ' + DATA.guides.length + ' funding schemes: how selection works, how proposals are scored, success rates, what to prepare when, common pitfalls, and where to get help. Every point links to its source.')];
+    var content = [pageHead('Scheme guides and tips',
+      'Instructions and tips for ' + DATA.guides.length + ' funding schemes: how selection works, how proposals are scored, success rates, what to prepare when, tips from the funders and reviewers, common pitfalls, and where to get help. Every point links to its source.')];
     guideSections().forEach(function (s) {
       content.push(h('h2', { class: 'group-h' }, s.label));
       content.push(h('ul', { class: 'items' }, s.guides.map(function (g) {
@@ -1978,7 +2035,7 @@
     c.push(h('p', null, 'A date marked provisional is one the funder calls provisional. An expected round is a recurring scheme whose next dates are not announced; the timeline places it in the month of the last round, and the call page says what the funder wrote. Invited-only dates are the later stages of a round that already closed for new applicants.'));
     c.push(h('h2', { class: 'group-h' }, 'Three groups of calls'));
     c.push(h('ul', { class: 'plain' }, DATA.layers.map(function (L) { return h('li', null, h('strong', null, L.label + '. '), L.note); })));
-    c.push(h('h2', { class: 'group-h' }, 'Schemes'));
+    c.push(h('h2', { class: 'group-h' }, 'Scheme guides and tips'));
     c.push(h('p', null, 'The guides summarise each funder’s own rules, guides for applicants, statistics and published advice, and the UG’s support pages. Each point links to its source.'));
     c.push(h('h2', { class: 'group-h' }, 'Past grants at FEB'));
     c.push(h('p', null, 'The grants come from public announcements for the last five years: the funders’ own award lists (such as NWO, the ERC and the EU’s CORDIS database), FEB Research News and other UG news pages. The site shows who received which grant, so colleagues can ask each other; it is not a ranking.'));
@@ -2117,6 +2174,7 @@
       if (qp.get('q')) { state.q = qp.get('q'); location.replace('#/calls'); return; }
     }
     if (name === 'calls' && path[1] === 'all') { location.replace('#/calls'); return; }
+    if (name === 'find' && !path[1] && parts[1]) { location.replace('#/find/results?' + parts[1]); return; } // answers in the link: straight to the results
     if (name === 'calls' && path[1] === 'funder' && OLD_FUNDER[path[2]]) { location.replace('#/calls/funder/' + OLD_FUNDER[path[2]]); return; }
     if (name === 'grants' && !path[1] && qp.get('p') && dept(qp.get('p'))) { location.replace('#/grants/dept/' + qp.get('p')); return; }
 
