@@ -348,6 +348,32 @@
     return t.length > 44 ? t.slice(0, 44).replace(/\s+\S*$/, '') + '\u2026' : t;
   }
 
+  // Funder logos in site/logos/: each funder's own mark (from its website or Wikimedia Commons). Matched on the funder
+  // text, first match wins, so the more specific funders come first. Other funders show no logo.
+  var FUNDER_LOGOS = [
+    { file: 'erc.png', name: 'European Research Council', re: /European Research Council|\bERC\b/ },
+    { file: 'snn.svg', name: 'SNN', re: /\bSNN\b|Samenwerkingsverband Noord/ },
+    { file: 'nko.png', name: 'NKO', re: /\bNKO\b|Kennisinstituut Onderwijs/ },
+    { file: 'ug.png', name: 'University of Groningen', re: /\bUG\b|University of Groningen|Groninger Universiteitsfonds|Ubbo Emmius|Jantina Tammes/ },
+    { file: 'eu.svg', name: 'European Union', re: /European Commission|Erasmus\+|EACEA|Horizon Europe|co-funded partnerships|Interreg|COST Association|European Union|Sk\u0142odowska/ },
+    { file: 'zonmw.png', name: 'ZonMw', re: /^ZonMw/ },
+    { file: 'nwo.svg', name: 'NWO', re: /\bNWO\b|Dutch Research Council|Open Science NL|Regieorgaan SIA/ },
+    { file: 'knaw.svg', name: 'KNAW', re: /KNAW|NIAS/ },
+    { file: 'khmw.png', name: 'KHMW', re: /KHMW|Hollandsche Maatschappij/ },
+    { file: 'netspar.png', name: 'Netspar', re: /Netspar/ }
+  ];
+
+  function funderLogo(text) {
+    var t = String(text || '');
+    for (var i = 0; i < FUNDER_LOGOS.length; i++) if (FUNDER_LOGOS[i].re.test(t)) return FUNDER_LOGOS[i];
+    return null;
+  }
+
+  // A logo image; alt text only when no funder name is written next to it.
+  function logoImg(logo, cls, named) {
+    return logo ? h('img', { class: 'flogo ' + cls, src: 'logos/' + logo.file, alt: named ? logo.name : '', title: named ? logo.name : null, loading: 'lazy', decoding: 'async' }) : null;
+  }
+
   function clip(text, n) {
     var s = String(text || '');
     if (s.length <= n) return s;
@@ -521,7 +547,7 @@
     return h('li', { class: 'item' },
       h('div', { class: 'item-main' },
         callLink(c, 'item-title'),
-        h('p', { class: 'item-meta' }, meta),
+        h('p', { class: 'item-meta' }, logoImg(funderLogo(c.funder), 'flogo-sm'), meta),
         why ? h('p', { class: 'item-why' }, why) : null),
       dateCell(c));
   }
@@ -674,6 +700,13 @@
         h('h2', null, 'Past grants at FEB'),
         h('p', null, 'Who at FEB received which grant in the last five years, so you can ask a colleague who has been through the same scheme.'),
         h('p', null, h('a', { href: '#/grants' }, 'See past grants')))));
+
+    var marks = funderMarks(live, 10);
+    if (marks.length) {
+      frag.appendChild(h('section', { class: 'home-funders', 'aria-labelledby': 'home-funders-h' },
+        h('h2', { id: 'home-funders-h' }, 'Funders on this site include'),
+        h('ul', null, marks.map(function (l) { return h('li', null, logoImg(l, 'flogo-home'), h('span', null, l.name)); }))));
+    }
     return frag;
   }
 
@@ -1060,7 +1093,7 @@
     return h('li', { class: 'item' },
       h('div', { class: 'item-main' },
         callLink(c, 'item-title'),
-        h('p', { class: 'item-meta' }, [shortFunder(c.funder), shortAmount(c.amount), kindText(c), stageText(c)].filter(Boolean).join(' · ')),
+        h('p', { class: 'item-meta' }, logoImg(funderLogo(c.funder), 'flogo-sm'), [shortFunder(c.funder), shortAmount(c.amount), kindText(c), stageText(c)].filter(Boolean).join(' · ')),
         funds.length ? h('p', { class: 'find-pays' }, 'Pays for: ', joinNodes(funds.map(function (f) {
           return m.hits.indexOf(f) > -1 ? h('strong', null, fundShort(f), h('span', { class: 'sr-only' }, ' (you asked for this)')) : fundShort(f);
         }), ', ')) : null,
@@ -1101,6 +1134,13 @@
     ], label);
   }
 
+  // The logos of the funders behind a list of calls, most calls first.
+  function funderMarks(list, max) {
+    var n = {};
+    list.forEach(function (c) { var l = funderLogo(c.funder); if (l) n[l.file] = (n[l.file] || 0) + 1; });
+    return FUNDER_LOGOS.filter(function (l) { return n[l.file]; }).sort(function (a, b) { return n[b.file] - n[a.file]; }).slice(0, max);
+  }
+
   function viewCalls(sub, arg) {
     sub = sub || 'all';
     var live = liveCalls();
@@ -1113,6 +1153,8 @@
       label = ag.label;
       list = sortCalls(live.filter(function (c) { return agencyOf(c) === ag.id; }));
       content.push(pageHead(label, ag.lead, 'Calls by funder'));
+      var marks = funderMarks(list, 6);
+      if (marks.length) content.push(h('p', { class: 'flogos' }, marks.map(function (l) { return logoImg(l, 'flogo-md', true); })));
       content.push(callItems(list));
       content.push(h('p', { class: 'aside-p' }, h('a', { href: '#/timeline/funder/' + ag.id }, 'These calls on a timeline')));
     } else if (sub === 'teaching') {
@@ -1225,7 +1267,7 @@
 
     var content = [
       h('header', { class: 'pg-hd' },
-        h('p', { class: 'eye' }, c.funder),
+        h('p', { class: 'eye eye-logo' }, logoImg(funderLogo(c.funder), 'flogo-lg'), h('span', null, c.funder)),
         h('h1', { tabindex: '-1' }, c.name),
         brush(c.id),
         h('p', { class: 'lead' }, statusSentence(c))),
@@ -1655,7 +1697,7 @@
     if (c._guide) links.push(h('a', { href: '#/guide/' + c._guide.id }, 'Tips for this scheme'));
     links.push(h('button', { type: 'button', class: 'linkish', onclick: close }, 'Close'));
     detail.replaceChildren(h('article', { class: 'tl-card' },
-      h('p', { class: 'eye' }, c.funder),
+      h('p', { class: 'eye eye-logo' }, logoImg(funderLogo(c.funder), 'flogo-md'), h('span', null, c.funder)),
       h('h3', null, callLink(c)),
       h('p', null, statusSentence(c)),
       h('p', { class: 'item-meta' }, [c.amount ? shortAmount(c.amount) : '', FORMAT[c.format], stageText(c), fitPhrase(c)].filter(Boolean).join(' · ')),
@@ -1708,7 +1750,7 @@
     return h('li', { class: 'item' },
       h('div', { class: 'item-main' },
         callLink(c, 'item-title'),
-        h('p', { class: 'item-meta' }, [what, shortFunder(c.funder), shortAmount(c.amount), fitText(c)].filter(Boolean).join(' · '))),
+        h('p', { class: 'item-meta' }, logoImg(funderLogo(c.funder), 'flogo-sm'), [what, shortFunder(c.funder), shortAmount(c.amount), fitText(c)].filter(Boolean).join(' · '))),
       date);
   }
 
@@ -1811,7 +1853,7 @@
     part = cur.id;
     var content = [];
     if (!part) {
-      content.push(h('header', { class: 'pg-hd' }, h('p', { class: 'eye' }, g.funder), h('h1', { tabindex: '-1' }, g.title), brush(g.id), h('p', { class: 'lead' }, g.summary)));
+      content.push(h('header', { class: 'pg-hd' }, h('p', { class: 'eye eye-logo' }, logoImg(funderLogo(g.funder), 'flogo-lg'), h('span', null, g.funder)), h('h1', { tabindex: '-1' }, g.title), brush(g.id), h('p', { class: 'lead' }, g.summary)));
     } else {
       content.push(h('header', { class: 'pg-hd' }, h('p', { class: 'eye' }, h('a', { href: '#/guide/' + g.id }, shortGuideTitle(g))), h('h1', { tabindex: '-1' }, cur.title), brush(g.id + part)));
     }
@@ -2107,6 +2149,7 @@
   var ASK_API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://127.0.0.1:8787' : 'https://feb-grants-assistant.feb-grants-assistant.workers.dev';
   var ASK_TURNSTILE_KEY = '0x4AAAAAAGfqbfK6bp8RLrk2'; // public site key of the Turnstile widget "FEB Grants assistant"
   var ASK_CONSENT = 'febgrants.ask.consent';
+  var ASK_TURNS = 25; // questions per conversation; the Worker's LIMIT.turns
   var ASK_STARTERS = [
     ['Ask me a few questions', 'Please ask me a few short questions to find grants that fit me.'],
     ['How does the Veni work, and when is the next deadline?', 'How does the Veni work, and when is the next deadline?'],
@@ -2125,7 +2168,7 @@
     guides: ['Scheme guides and tips', '#/guides'], grants: ['Past grants at FEB', '#/grants'],
     apply: ['How to apply', '#/apply'], about: ['About this site', '#/about']
   };
-  var ask = { status: null, session: null, messages: [], view: [], profile: null, turnsLeft: 12, busy: false, draft: '' };
+  var ask = { status: null, session: null, messages: [], view: [], profile: null, turnsLeft: ASK_TURNS, busy: false, draft: '' };
 
   function askPost(path, body) {
     return fetch(ASK_API + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -2173,7 +2216,7 @@
     ask.messages = [];
     ask.view = [];
     ask.profile = null;
-    ask.turnsLeft = 12;
+    ask.turnsLeft = ASK_TURNS;
   }
 
   // Plain text from the assistant: blank lines split paragraphs, lines starting with "- " make a list.
@@ -2228,7 +2271,6 @@
 
   function askBot(kids, extra) {
     return h('div', { class: 'msg is-bot' + (extra ? ' ' + extra : '') },
-      h('span', { class: 'msg-avatar' }, askLogo(30)),
       h('div', { class: 'msg-bubble' }, h('span', { class: 'sr-only' }, 'Assistant: '), kids));
   }
 
@@ -2316,7 +2358,7 @@
       send.disabled = !!ask.busy || ask.turnsLeft <= 0 || !area.value.trim();
       area.disabled = ask.turnsLeft <= 0;
       counter.textContent = area.value.length > 900 ? (1200 - area.value.length) + ' characters left' : '';
-      left.textContent = ask.turnsLeft < 12 ? plural(ask.turnsLeft, 'question', 'questions') + ' left in this chat' : '';
+      left.textContent = ask.turnsLeft < ASK_TURNS ? plural(ask.turnsLeft, 'question', 'questions') + ' left in this chat' : '';
       area.style.height = 'auto';
       area.style.height = Math.min(area.scrollHeight + 2, 160) + 'px';
     }
