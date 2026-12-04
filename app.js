@@ -27,7 +27,8 @@
     fThemes: [],
     fSize: [],
     fWhen: '12',
-    fWith: '',
+    fFields: [],
+    fKind: [],
     fSort: 'match'
   };
 
@@ -641,7 +642,7 @@
     frag.appendChild(h('div', { class: 'home-cols' },
       h('section', { class: 'home-col' },
         h('h2', null, 'Find a grant'),
-        h('p', null, 'Answer a few questions about your career stage, what you want funded, and your department, and see the calls that fit.'),
+        h('p', null, 'Answer a few questions about your career stage, what you want funded, the size and kind of grant, and your field, and see the calls that fit.'),
         h('p', null, h('a', { class: 'btn', href: '#/find' }, 'Find a grant'))),
       h('section', { class: 'home-col' },
         h('h2', null, 'Closing soon'),
@@ -684,7 +685,11 @@
     { id: 'senior', label: 'Senior', hint: 'Full professor or a similar senior role.' }
   ];
   var FIND_WHEN = [['3', 'Within 3 months'], ['6', 'Within 6 months'], ['12', 'Within a year'], ['any', 'Any time']];
-  var FIND_WITH = [['', 'Either'], ['alone', 'On my own'], ['partners', 'With partners']];
+  var FIND_KIND = [
+    ['individual', 'Individual grant', 'You apply on your own, or for your own small team.'],
+    ['joint', 'Joint grant with other researchers', 'A consortium or network, often with several universities.'],
+    ['society', 'With partners from society', 'Companies, public bodies, or care or civil-society organisations take part.']
+  ];
   var FIND_SORT = [['match', 'Best match'], ['date', 'Next date']];
 
   function oneOf(value, options, fallback) {
@@ -701,35 +706,39 @@
     if (qp.has('topic')) state.fThemes = list('topic', DATA.themes.map(function (t) { return t.id; }));
     if (qp.has('size')) state.fSize = list('size', (DATA.sizes || []).map(function (t) { return t.id; }));
     if (qp.has('when')) state.fWhen = oneOf(qp.get('when'), FIND_WHEN, '12');
-    if (qp.has('with')) state.fWith = oneOf(qp.get('with'), FIND_WITH, '');
+    if (qp.has('field')) state.fFields = list('field', DATA.programmes.map(function (x) { return x.id; }));
+    else if (qp.has('p')) state.fFields = list('p', DATA.programmes.map(function (x) { return x.id; })); // older links
+    if (qp.has('kind')) state.fKind = list('kind', FIND_KIND.map(function (k) { return k[0]; }));
+    else if (qp.get('with') === 'alone') state.fKind = ['individual']; // older links
+    else if (qp.get('with') === 'partners') state.fKind = ['joint', 'society'];
   }
 
   function findQuery() {
     var q = [];
     if (state.fStage) q.push('stage=' + state.fStage);
     if (state.fFunds.length) q.push('funds=' + state.fFunds.join(','));
-    if (state.p) q.push('p=' + state.p);
-    if (state.fThemes.length) q.push('topic=' + state.fThemes.join(','));
     if (state.fSize.length) q.push('size=' + state.fSize.join(','));
+    if (state.fKind.length) q.push('kind=' + state.fKind.join(','));
+    if (state.fFields.length) q.push('field=' + state.fFields.join(','));
+    if (state.fThemes.length) q.push('topic=' + state.fThemes.join(','));
     if (state.fWhen !== '12') q.push('when=' + state.fWhen);
-    if (state.fWith) q.push('with=' + state.fWith);
     return q.length ? '?' + q.join('&') : '';
   }
 
-  // options: [[value, label, hint]]
-  function radioSet(key, legend, options, onChange) {
+  // Questions of Find a grant. options: [[value, label, hint, short label]].
+  function radioOpts(key, options, onChange) {
     var name = 'r-' + key;
-    return h('fieldset', { class: 'q' }, h('legend', null, legend), options.map(function (o) {
+    return options.map(function (o) {
       var id = name + '-' + (o[0] || 'none');
       var input = h('input', { type: 'radio', name: name, id: id, value: o[0] });
       input.checked = state[key] === o[0];
       input.addEventListener('change', function () { if (input.checked) { state[key] = o[0]; onChange(); } });
       return h('label', { class: 'q-opt', for: id }, input, h('span', null, o[1], o[2] ? h('small', null, o[2]) : null));
-    }));
+    });
   }
 
-  function checkSet(key, legend, options, onChange, hint) {
-    return h('fieldset', { class: 'q' }, h('legend', null, legend), hint ? h('p', { class: 'q-hint' }, hint) : null, options.map(function (o) {
+  function checkOpts(key, options, onChange) {
+    return options.map(function (o) {
       var id = 'c-' + key + '-' + o[0];
       var input = h('input', { type: 'checkbox', id: id, value: o[0] });
       input.checked = state[key].indexOf(o[0]) > -1;
@@ -737,8 +746,38 @@
         state[key] = input.checked ? state[key].concat([o[0]]) : state[key].filter(function (x) { return x !== o[0]; });
         onChange();
       });
-      return h('label', { class: 'q-opt', for: id }, input, h('span', null, o[1]));
-    }));
+      return h('label', { class: 'q-opt', for: id }, input, h('span', null, o[1], o[2] ? h('small', null, o[2]) : null));
+    });
+  }
+
+  // The current answer, shown next to a closed question.
+  function answerText(key, options, multi) {
+    var shortOf = function (o) { return o[3] || o[1]; };
+    if (!multi) {
+      var one = options.filter(function (o) { return o[0] === state[key]; })[0];
+      return one ? shortOf(one) : '';
+    }
+    var picked = options.filter(function (o) { return state[key].indexOf(o[0]) > -1; }).map(shortOf);
+    if (picked.length > 2) return picked.slice(0, 2).join(', ') + ' and ' + (picked.length - 2) + ' more';
+    return picked.join(', ');
+  }
+
+  function question(key, legend, options, multi, onChange, hint, refreshers) {
+    var ans = h('span', { class: 'q-ans' });
+    var refresh = function () { ans.textContent = answerText(key, options, multi); };
+    refresh();
+    refreshers.push(refresh);
+    var det = h('details', { class: 'q-fold' },
+      h('summary', null, h('span', { class: 'q-name' }, legend), ans),
+      h('fieldset', { class: 'q' }, h('legend', { class: 'sr-only' }, legend),
+        hint ? h('p', { class: 'q-hint' }, hint) : null,
+        multi ? checkOpts(key, options, onChange) : radioOpts(key, options, onChange)));
+    return det;
+  }
+
+  function resetFind() {
+    state.fStage = ''; state.fFunds = []; state.fThemes = []; state.fSize = []; state.fWhen = '12';
+    state.fFields = []; state.fKind = []; state.fSort = 'match';
   }
 
   function viewFind(a, b, qp) {
@@ -746,33 +785,27 @@
     var res = h('div', { class: 'find-res', id: 'find-res', tabindex: '-1' });
     var count = h('p', { class: 'count', 'aria-live': 'polite' });
     var jump = h('a', { href: '#find-res', onclick: jumpTo('find-res') }, 'Show the calls');
+    var refreshers = [];
     function update() {
       try { history.replaceState(null, '', '#/find' + findQuery()); } catch (e) { /* file:// or old browser */ }
+      refreshers.forEach(function (f) { f(); });
       renderFind(res, count, jump);
     }
-
-    var sel = h('select', { id: 'find-dept' });
-    [['', 'Any department']].concat(DATA.programmes.map(function (p) { return [p.id, p.dept]; })).forEach(function (o) {
-      var opt = h('option', { value: o[0] }, o[1]);
-      if (state.p === o[0]) opt.selected = true;
-      sel.appendChild(opt);
-    });
-    sel.addEventListener('change', function () { state.p = sel.value; safeSet(localStorage, STORE_P, sel.value); update(); });
+    function q(key, legend, options, multi, hint) { return question(key, legend, options, multi, update, hint, refreshers); }
 
     var form = h('form', { class: 'find-form', onsubmit: function (e) { e.preventDefault(); } },
-      radioSet('fStage', 'Your career stage', [['', 'Any stage']].concat(FIND_STAGES.map(function (s) { return [s.id, s.label, s.hint]; })), update),
-      checkSet('fFunds', 'What do you want funded?', DATA.funds.map(function (f) { return [f.id, f.label]; }), update, 'Choose one or more.'),
-      checkSet('fSize', 'What size of grant are you looking for?', (DATA.sizes || []).map(function (f) { return [f.id, f.label]; }), update, 'The most one grant can give. Choose one or more.'),
-      h('fieldset', { class: 'q' }, h('legend', null, h('label', { for: 'find-dept' }, 'Your department')), sel,
-        h('p', { class: 'q-hint q-hint-after' }, 'Leaves out funders that serve other fields, such as an accounting society or an economics association. Calls open to every field always show.')),
-      checkSet('fThemes', 'Topic', DATA.themes.map(function (t) { return [t.id, t.label]; }), update, 'Optional. Narrows the thematic calls only.'),
-      radioSet('fWhen', 'When do you want to apply?', FIND_WHEN, update),
-      radioSet('fWith', 'On your own or with partners?', FIND_WITH, update),
+      q('fStage', 'Your career stage', [['', 'Any stage']].concat(FIND_STAGES.map(function (s) { return [s.id, s.label, s.hint]; })), false),
+      q('fFunds', 'What do you want funded?', DATA.funds.map(function (f) { return [f.id, f.label, '', f.short]; }), true, 'Choose one or more.'),
+      q('fSize', 'What size of grant are you looking for?', (DATA.sizes || []).map(function (f) { return [f.id, f.label]; }), true, 'The most one grant can give. Choose one or more.'),
+      q('fKind', 'Kind of grant', FIND_KIND.map(function (k) { return [k[0], k[1], k[2], { individual: 'Individual grant', joint: 'Joint grant', society: 'Partners from society' }[k[0]]]; }), true, 'Choose one or more.'),
+      q('fFields', 'Field (department)', DATA.programmes.map(function (x) { return [x.id, x.dept, '', x.short]; }), true,
+        'Shows the calls for these fields and the calls open to every field. Leaves out funders of other fields, such as an accounting society or an economics association.'),
+      q('fThemes', 'Topic', DATA.themes.map(function (t) { return [t.id, t.label]; }), true, 'Shows only the calls on these topics.'),
+      q('fWhen', 'When do you want to apply?', FIND_WHEN, false),
       h('p', { class: 'find-form-end' },
         h('button', {
           type: 'button', class: 'linkish', onclick: function () {
-            state.fStage = ''; state.fFunds = []; state.fThemes = []; state.fSize = []; state.fWhen = '12'; state.fWith = ''; state.fSort = 'match';
-            state.p = ''; safeSet(localStorage, STORE_P, '');
+            resetFind();
             try { history.replaceState(null, '', '#/find'); } catch (e) { /* ignore */ }
             main.replaceChildren(viewFind());
             drawBrushes();
@@ -780,13 +813,35 @@
         }, 'Clear all answers')),
       h('p', { class: 'find-jump' }, jump));
 
-    var side = h('aside', { class: 'side find-side', 'aria-labelledby': 'find-q' }, h('h2', { class: 'find-title', id: 'find-q' }, 'What are you looking for?'), form);
+    var side = h('aside', { class: 'side find-side', 'aria-labelledby': 'find-q' },
+      h('h2', { class: 'find-title', id: 'find-q' }, 'Answer these questions'),
+      h('p', { class: 'q-hint find-intro' }, 'Every question is optional. Open one to answer it; you can choose several answers to most.'),
+      form);
     var content = [
-      pageHead('Find a grant', 'Answer a few questions to see the calls that fit. Every question is optional, and the list updates as you choose.'),
+      pageHead('Find a grant', 'Answer a few questions to see the calls that fit. The list updates as you choose. Within a question, a call needs to fit one of your answers; across questions, it needs to fit all of them.'),
       res
     ];
     renderFind(res, count, jump);
     return h('div', { class: 'with-side with-side-find' }, side, h('div', { class: 'content' }, content));
+  }
+
+  function isJoint(c) { return c.format === 'consortium' || c.format === 'network'; }
+
+  function kindFits(c, k) {
+    if (k === 'individual') return !isJoint(c);
+    if (k === 'joint') return isJoint(c);
+    if (k === 'society') return c.society === true;
+    return false;
+  }
+
+  function kindText(c) {
+    var t = c.format === 'prize' ? 'Prize' : c.format === 'fellowship' ? 'Fellowship' : isJoint(c) ? 'Joint grant' : 'Individual grant';
+    return c.society ? t + ', with partners from society' : t;
+  }
+
+  // A call made for this department's field: tagged for it, or a funder in one of its disciplines.
+  function fieldSpecific(c, pid) {
+    return suitsDept(c, pid) && (hasDept(c) || (c.disciplines || []).length > 0);
   }
 
   function findWhen(c) {
@@ -805,19 +860,20 @@
       if (c._kind === 'closed') return;
       var st = stagesOf(c);
       if (state.fStage && st.indexOf(state.fStage) < 0) return; // only calls that explicitly accept this stage
-      if (state.p && !suitsDept(c, state.p)) return; // leave out funders of other fields
+      // Within a question: any of the answers. Across questions: all of them.
+      if (state.fFields.length && !state.fFields.some(function (pid) { return suitsDept(c, pid); })) return; // funders of other fields out
       if (state.fSize.length && state.fSize.indexOf(c.size || 'other') < 0) return;
-      if (state.fThemes.length && c.layer === 'theme' && !(c.themes || []).some(function (t) { return state.fThemes.indexOf(t) > -1; })) return;
+      if (state.fThemes.length && !(c.themes || []).some(function (t) { return state.fThemes.indexOf(t) > -1; })) return; // topic is exclusive
+      if (state.fKind.length && !state.fKind.some(function (k) { return kindFits(c, k); })) return;
       var funds = c.funds || [];
-      if (state.fWith === 'alone' && (c.format === 'consortium' || c.format === 'network')) return;
-      if (state.fWith === 'partners' && !(c.format === 'consortium' || c.format === 'network' || funds.indexOf('impact') > -1)) return;
       var w = findWhen(c);
       if (w.kind === 'undated' && end !== Infinity) return;
       if (w.t !== null && w.t > end) return;
       var hits = funds.filter(function (f) { return state.fFunds.indexOf(f) > -1; });
       if (state.fFunds.length && !hits.length) return;
       // Calls aimed at the chosen stage (few stages) rank above calls that merely accept it.
-      var score = hits.length * 10 + (state.p && fitsDept(c, state.p) ? 3 : 0) + (state.fStage ? Math.max(0, 3 - st.length) : 0);
+      var specific = state.fFields.some(function (pid) { return fieldSpecific(c, pid); });
+      var score = hits.length * 10 + (specific ? 3 : 0) + (state.fStage ? Math.max(0, 3 - st.length) : 0);
       var t = w.kind === 'rolling' ? T + 60 * DAY : (w.t === null ? Infinity : w.t);
       out.push({ c: c, hits: hits, score: score, t: t });
     });
@@ -855,8 +911,9 @@
   function findEmpty() {
     var tips = [];
     if (state.fWhen !== 'any') tips.push(['look further ahead', function () { state.fWhen = 'any'; }]);
-    if (state.fWith) tips.push(['allow both on your own and with partners', function () { state.fWith = ''; }]);
+    if (state.fKind.length) tips.push(['clear the kind of grant', function () { state.fKind = []; }]);
     if (state.fThemes.length) tips.push(['clear the topics', function () { state.fThemes = []; }]);
+    if (state.fFields.length) tips.push(['clear the field', function () { state.fFields = []; }]);
     if (state.fStage) tips.push(['clear the career stage', function () { state.fStage = ''; }]);
     if (state.fFunds.length) tips.push(['clear what you want funded', function () { state.fFunds = []; }]);
     if (state.fSize.length) tips.push(['clear the grant size', function () { state.fSize = []; }]);
@@ -878,7 +935,7 @@
     if (c.layer === 'open') return 'Open to all disciplines.';
     var fits = c.programmes || [];
     if (fits.length) {
-      var x = fits.filter(function (f) { return f.id === state.p; })[0] || fits[0];
+      var x = fits.filter(function (f) { return state.fFields.indexOf(f.id) > -1; })[0] || fits[0];
       return 'For ' + deptShort(x.id) + (x.why ? ': ' + x.why : '.');
     }
     if ((c.disciplines || []).length) return 'Field: ' + fitText(c).toLowerCase() + '.';
@@ -892,7 +949,7 @@
     return h('li', { class: 'item' },
       h('div', { class: 'item-main' },
         callLink(c, 'item-title'),
-        h('p', { class: 'item-meta' }, [shortFunder(c.funder), shortAmount(c.amount), stageText(c)].filter(Boolean).join(' · ')),
+        h('p', { class: 'item-meta' }, [shortFunder(c.funder), shortAmount(c.amount), kindText(c), stageText(c)].filter(Boolean).join(' · ')),
         funds.length ? h('p', { class: 'find-pays' }, 'Pays for: ', joinNodes(funds.map(function (f) {
           return m.hits.indexOf(f) > -1 ? h('strong', null, fundShort(f), h('span', { class: 'sr-only' }, ' (you asked for this)')) : fundShort(f);
         }), ', ')) : null,
@@ -914,11 +971,11 @@
   function callsNav(sub, arg, label) {
     var live = liveCalls();
     var has = function (fn) { return live.some(fn); };
-    return sideNav('Calls', [
-      { items: [{ label: 'All calls, A to Z', href: '#/calls', current: sub === 'all' }] },
-      { label: 'Calls by date', items: CALL_PAGES.map(function (p) { return { label: p.label, href: '#/calls/' + p.id, current: sub === p.id }; }) },
+    return sideNav('Grant calls', [
+      { items: [{ label: 'All grant calls, A to Z', href: '#/calls', current: sub === 'all' }] },
+      { label: 'Calls by date', fold: true, items: CALL_PAGES.map(function (p) { return { label: p.label, href: '#/calls/' + p.id, current: sub === p.id }; }) },
       {
-        label: 'Calls by topic', fold: true, items: [{ label: 'Teaching and education', href: '#/calls/teaching', current: sub === 'teaching' }]
+        label: 'Calls by topic', fold: true, items: [{ label: 'Teaching and education grants', href: '#/calls/teaching', current: sub === 'teaching' }]
           .concat(DATA.themes.filter(function (t) { return has(function (c) { return (c.themes || []).indexOf(t.id) > -1; }); })
             .map(function (t) { return { label: t.label, href: '#/calls/topic/' + t.id, current: sub === 'topic' && arg === t.id }; }))
       },
@@ -948,7 +1005,7 @@
       content.push(callItems(list));
       content.push(h('p', { class: 'aside-p' }, h('a', { href: '#/timeline/funder/' + ag.id }, 'These calls on a timeline')));
     } else if (sub === 'teaching') {
-      label = 'Teaching and education';
+      label = 'Teaching and education grants';
       list = sortCalls(live.filter(isTeaching));
       content.push(pageHead(label, 'Grants for teaching innovation, research on education, and education projects with partners.', 'Calls by topic'));
       content.push(callItems(list));
@@ -1017,7 +1074,7 @@
             found.length ? callItems(found) : h('p', { class: 'empty' }, 'No calls match this search.'),
             downloadsLine(found));
         };
-        content.push(pageHead('All calls', 'Every call on this site, A to Z. Search by funder, scheme or topic, or use the menu to see the calls by date, topic, department or funder.'));
+        content.push(pageHead('All grant calls', 'Every grant call on this site, A to Z. Search by funder, scheme or topic, or use the menu to see the calls by date, topic, department or funder.'));
         content.push(searchBox('q', 'Search the calls', 'For example Veni, pensions or Horizon', renderAll));
         content.push(res);
         renderAll();
@@ -1035,7 +1092,7 @@
   function viewCall(id) {
     var c = DATA.calls.filter(function (x) { return x.id === id; })[0];
     if (!c) {
-      return withSide(callsNav('', '', 'Calls'), [
+      return withSide(callsNav('', '', 'Grant calls'), [
         pageHead('Call not found', 'This call is no longer listed. It may have closed or been replaced by a newer round.'),
         h('p', null, h('a', { href: '#/calls' }, 'All calls, A to Z'))]);
     }
@@ -1065,7 +1122,7 @@
         fact('Next date', nextFact(c)),
         fact('Amount', c.amount || 'Not stated'),
         c.duration && c.duration !== 'Not stated' ? fact('Duration', c.duration) : null,
-        fact('Type', FORMAT[c.format] || ''),
+        fact('Type', (FORMAT[c.format] || '') + (c.society ? ', with partners from society' : '')),
         fact('Career stage', stageText(c)),
         (c.funds || []).length ? fact('Pays for', c.funds.map(fundShort).join(', ')) : null,
         (c.themes || []).length ? fact('Topics', c.themes.map(themeLabel).join(', ')) : null,
@@ -1244,7 +1301,7 @@
 
   // Timeline scopes: all calls, teaching, one funder group, or one department.
   function tlScope(sub, arg) {
-    if (sub === 'teaching') return { id: 'teaching', label: 'Teaching and education', test: isTeaching,
+    if (sub === 'teaching') return { id: 'teaching', label: 'Teaching and education grants', test: isTeaching,
       lead: 'Upcoming dates of the grants for teaching innovation, research on education, and education projects with partners. Select a call to see its details.' };
     if (sub === 'funder' && agency(arg)) {
       var ag = agency(arg);
@@ -1257,19 +1314,17 @@
         lead: 'Upcoming dates of the calls from funders that serve this department’s field. Most calls are open to every department: tick the box to add them. Select a call to see its details.' };
     }
     return { id: 'all', label: 'All calls', test: function () { return true; },
-      lead: 'Upcoming dates of all calls, one pill per call at its next date. For a shorter view, pick a funder, teaching, or a department in the menu. Select a call to see its details.' };
+      lead: 'Upcoming dates of all calls, one pill per call at its next date. For a shorter view, pick a funder or a department in the menu. Select a call to see its details.' };
   }
 
   function viewTimeline(sub, arg) {
     var sc = tlScope(sub, arg);
     var live = liveCalls();
     var nav = sideNav('Timeline', [
-      { items: [
-        { label: 'All calls', href: '#/timeline', current: sc.id === 'all' },
-        { label: 'Teaching and education', href: '#/timeline/teaching', current: sc.id === 'teaching' }
-      ] },
+      { items: [{ label: 'All calls', href: '#/timeline', current: sc.id === 'all' }] },
       { label: 'By funder', items: AGENCIES.filter(function (a) { return live.some(function (c) { return agencyOf(c) === a.id; }); })
-        .map(function (a) { return { label: a.label, href: '#/timeline/funder/' + a.id, current: sc.funder === a.id }; }) },
+        .map(function (a) { return { label: a.label, href: '#/timeline/funder/' + a.id, current: sc.funder === a.id }; })
+        .concat([{ label: 'Teaching and education grants', href: '#/timeline/teaching', current: sc.id === 'teaching' }]) },
       { label: 'By department', items: DATA.programmes.map(function (x) { return { label: x.dept, href: '#/timeline/' + x.id, current: sc.dept === x }; }) }
     ], sc.label);
     var body = h('div', { class: 'tl-wrap' });
@@ -1303,7 +1358,6 @@
     var calls = DATA.calls.filter(scope.test);
     var d = tlItems(calls, sc);
     var sid = scope.id;
-    body.appendChild(h('p', { class: 'tl-sum' }, tlSummary(d)));
     if (!d.items.length) body.appendChild(h('p', { class: 'empty' }, 'No dates in the next ' + state.months + ' months.'));
     else if (state.view === 'list') body.appendChild(tlList(d.items));
     else { body.appendChild(tlChart(d.items, sc, sid)); body.appendChild(tlLegend()); }
@@ -1354,14 +1408,6 @@
     if (it.kind === 'expected') return 'Expected round around ' + monthLabel(it.month) + ', date not announced';
     var what = it.kind === 'opens' ? 'Call opens' : stageLabel(it.c._next.label);
     return what + ': ' + weekday(it.date) + ' ' + longDate(it.date) + ' (' + relDays(daysLeft(it.date)) + ')' + (it.prov ? ', provisional' : '');
-  }
-
-  function tlSummary(d) {
-    var bits = [plural(d.items.length, 'call', 'calls') + ' in the next ' + state.months + ' months'];
-    if (d.later.length) bits.push(d.later.length + ' later');
-    if (d.rolling.length) bits.push(d.rolling.length + ' open all year');
-    if (d.undated.length) bits.push(d.undated.length + ' without a date yet');
-    return bits.join(' · ');
   }
 
   function tlLegend() {
@@ -1786,7 +1832,7 @@
         res.replaceChildren(h('p', { class: 'count', role: 'status' }, plural(found.length, 'grant matches', 'grants match') + ' “' + state.gq + '”.'), found.length ? grantList(found) : null);
       };
       content.push(pageHead('Search past grants', 'Search the grants of the last five years by name, scheme, funder or topic.', 'Past grants at FEB'));
-      content.push(searchBox('gq', 'Search', 'For example Vidi, Lensink or circular', run));
+      content.push(searchBox('gq', 'Search', 'For example Vici, Horizon Europe or circular', run));
       content.push(res);
       run();
     } else {
@@ -1984,11 +2030,11 @@
   }
 
   function downloadCSV(list) {
-    var head = ['Call', 'Funder', 'Group', 'Type', 'Career stage', 'Pays for', 'Amount', 'Next deadline', 'All dates', 'Expected', 'Field', 'Topics', 'Who can apply', 'Source', 'Checked'];
+    var head = ['Call', 'Funder', 'Group', 'Type', 'With partners from society', 'Career stage', 'Pays for', 'Amount', 'Next deadline', 'All dates', 'Expected', 'Field', 'Topics', 'Who can apply', 'Source', 'Checked'];
     var lines = [head.join(',')];
     sortCalls(list).forEach(function (c) {
       lines.push([
-        c.name, c.funder, layer(c.layer).label, FORMAT[c.format] || '', stageText(c), (c.funds || []).map(fundShort).join('; '), c.amount,
+        c.name, c.funder, layer(c.layer).label, FORMAT[c.format] || '', c.society ? 'Yes' : '', stageText(c), (c.funds || []).map(fundShort).join('; '), c.amount,
         c._next ? c._next.date : (c._kind === 'rolling' ? 'Any time' : 'Not announced'),
         c._dls.map(function (d) { return d.label + ' ' + d.date + (d.confirmed === false ? ' (provisional)' : ''); }).join('; '),
         (c.expected || []).map(function (e) { return e.label + ' around ' + e.month; }).join('; '),
@@ -2073,10 +2119,6 @@
     if (name === 'calls' && path[1] === 'all') { location.replace('#/calls'); return; }
     if (name === 'calls' && path[1] === 'funder' && OLD_FUNDER[path[2]]) { location.replace('#/calls/funder/' + OLD_FUNDER[path[2]]); return; }
     if (name === 'grants' && !path[1] && qp.get('p') && dept(qp.get('p'))) { location.replace('#/grants/dept/' + qp.get('p')); return; }
-    if (name === 'find' && qp.has('p')) {
-      var p = qp.get('p');
-      if (p === '' || dept(p)) { state.p = p; safeSet(localStorage, STORE_P, p); }
-    }
 
     var view = routes[name] || viewHome;
     main.replaceChildren(view(path[1] ? decodeURIComponent(path[1]) : undefined, path[2] ? decodeURIComponent(path[2]) : undefined, qp));
@@ -2106,7 +2148,7 @@
   function renderFoot() {
     foot.replaceChildren(
       h('p', null, 'Not an official FEB page. Maintained by H.J. van de Brake. Calls last checked ' + longDate(DATA.meta.checked) + '.'),
-      h('p', { class: 'foot-links' }, h('a', { href: '#/about' }, 'About this site'), h('a', { href: '#/apply' }, 'How to apply')));
+      h('p', { class: 'foot-links' }, h('a', { href: '#/about' }, 'About this site')));
   }
 
   /* ---------- Loading ---------- */
