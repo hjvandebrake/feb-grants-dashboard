@@ -2161,16 +2161,15 @@
     ['How does the Veni work, and when is the next deadline?', 'How does the Veni work, and when is the next deadline?'],
     ['Which small grants pay for data collection?', 'Which small grants pay for data collection?']
   ];
-  var ASK_GREETING = 'Hello! I can help you find the grant calls on this site that fit you, and answer your questions about research grants: ' +
-    'how a scheme works, when to apply, which grants suit the next step in your career, or how your track record fits a scheme.\n\n' +
-    'To give good suggestions, I need to know a bit about you. You can:\n' +
-    '- paste your ORCID iD or the link to your UG staff page here, and I will read that public profile;\n' +
-    '- tell me about yourself: your career stage, your field, and what you want funding for;\n' +
-    '- or let me ask you a few short questions.';
+  var ASK_GREETING = 'Hello! I can help you find the grant calls on this site that fit your work, and answer your questions about research grants: ' +
+    'how a scheme works, when to apply, or which grants suit the next step in your career.\n\n' +
+    'The quickest start is to paste your ORCID iD or the link to your UG staff page. I will read that public page and then ask about anything it does not tell me. ' +
+    'You can also just tell me what you work on and where you are in your career, or let me ask you a few questions.';
   // An ORCID iD or a staff page on www.rug.nl in a message is looked up before the message is sent.
   var ASK_PROFILE_RE = /(?:https?:\/\/)?(?:www\.)?rug\.nl\/staff\/[^\s,;()<>"']+|\b\d{4}-\d{4}-\d{4}-\d{3}[\dXx]\b/i;
   var ASK_PAGES = {
-    find: ['Find a grant', '#/find'], calls: ['Grant calls', '#/calls'], timeline: ['Timeline', '#/timeline'],
+    find: ['Find a grant', '#/find'], calls: ['Grant calls', '#/calls'], topics: ['Calls by topic', '#/calls/topic'],
+    everyone: ['Calls open to all disciplines', '#/calls/everyone'], timeline: ['Timeline', '#/timeline'],
     guides: ['Scheme guides and tips', '#/guides'], grants: ['Past grants at FEB', '#/grants'],
     apply: ['How to apply', '#/apply'], about: ['About this site', '#/about']
   };
@@ -2250,6 +2249,10 @@
   function askPageLinks(keys) {
     var links = keys.map(function (k) {
       if (ASK_PAGES[k]) return h('a', { href: ASK_PAGES[k][1] }, ASK_PAGES[k][0]);
+      var t = k.indexOf('topic:') === 0 && DATA.themes.filter(function (x) { return x.id === k.slice(6); })[0];
+      if (t) return h('a', { href: '#/calls/topic/' + t.id }, 'Topic: ' + t.label);
+      var d = k.indexOf('dept:') === 0 && dept(k.slice(5));
+      if (d) return h('a', { href: '#/calls/dept/' + d.id }, 'Calls for ' + d.dept);
       var g = k.indexOf('guide:') === 0 && GUIDES[k.slice(6)];
       return g ? h('a', { href: '#/guide/' + g.id }, 'Guide: ' + shortGuideTitle(g)) : null;
     }).filter(Boolean);
