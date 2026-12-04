@@ -762,7 +762,7 @@
     var form = h('form', { class: 'find-form', onsubmit: function (e) { e.preventDefault(); } },
       radioSet('fStage', 'Your career stage', [['', 'Any stage']].concat(FIND_STAGES.map(function (s) { return [s.id, s.label, s.hint]; })), update),
       checkSet('fFunds', 'What do you want funded?', DATA.funds.map(function (f) { return [f.id, f.label]; }), update, 'Choose one or more.'),
-      checkSet('fSize', 'How much funding do you need?', (DATA.sizes || []).map(function (f) { return [f.id, f.label]; }), update, 'The most one project can receive. Choose one or more.'),
+      checkSet('fSize', 'What size of grant are you looking for?', (DATA.sizes || []).map(function (f) { return [f.id, f.label]; }), update, 'The most one grant can give. Choose one or more.'),
       h('fieldset', { class: 'q' }, h('legend', null, h('label', { for: 'find-dept' }, 'Your department')), sel,
         h('p', { class: 'q-hint q-hint-after' }, 'Leaves out funders that serve other fields, such as an accounting society or an economics association. Calls open to every field always show.')),
       checkSet('fThemes', 'Topic', DATA.themes.map(function (t) { return [t.id, t.label]; }), update, 'Optional. Narrows the thematic calls only.'),
