@@ -2350,7 +2350,7 @@
       ask.view.forEach(function (m) { log.appendChild(m.role === 'profile' ? profileCard(m) : askMessage(m)); });
       if (ask.busy) {
         log.appendChild(askBot([
-          ask.busy === 'profile' ? h('span', { class: 'typing-label' }, 'Reading your public profile') : null,
+          h('span', { class: 'typing-label' }, ask.busy === 'profile' ? 'Reading your public profile' : 'Looking through the calls; this can take up to half a minute'),
           h('span', { class: 'typing', 'aria-label': 'The assistant is typing' }, h('span'), h('span'), h('span'))
         ], 'is-busy'));
       }
