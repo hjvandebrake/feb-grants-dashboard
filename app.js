@@ -820,9 +820,9 @@
   // The start: choose between the quick questions and the assistant.
   function viewFindStart() {
     var n = findQuestions().length;
-    function choice(href, title, text, go) {
+    function choice(href, title, text, go, icon) {
       return h('a', { class: 'find-choice', href: href },
-        h('h2', null, title), h('p', null, text), h('span', { class: 'find-choice-go' }, go, ' \u2192'));
+        h('h2', null, icon || null, title), h('p', null, text), h('span', { class: 'find-choice-go' }, go, ' \u2192'));
     }
     return h('div', { class: 'narrow' },
       pageHead('Find a grant', 'Two ways to find the grant calls that fit you. Pick the one you like.'),
@@ -832,7 +832,7 @@
           'Start the questions'),
         choice('#/find/ask', 'Ask the assistant',
           'Tell an AI assistant what you are looking for, or give it your ORCID iD or UG staff page. It suggests calls and answers your questions about grants.',
-          'Ask the assistant')),
+          'Ask the assistant', askLogo(30))),
       h('p', { class: 'aside-p' }, 'Rather browse? See ', h('a', { href: '#/calls' }, 'all grant calls'), ' or the ', h('a', { href: '#/timeline' }, 'timeline'), '.'));
   }
 
@@ -2113,7 +2113,7 @@
     ['Which small grants pay for data collection?', 'Which small grants pay for data collection?']
   ];
   var ASK_GREETING = 'Hello! I can help you find the grant calls on this site that fit you, and answer your questions about research grants: ' +
-    'how a scheme works, when to apply, or which grants suit the next step in your career.\n\n' +
+    'how a scheme works, when to apply, which grants suit the next step in your career, or how your track record fits a scheme.\n\n' +
     'To give good suggestions, I need to know a bit about you. You can:\n' +
     '- paste your ORCID iD or the link to your UG staff page here, and I will read that public profile;\n' +
     '- tell me about yourself: your career stage, your field, and what you want funding for;\n' +
@@ -2210,71 +2210,118 @@
     return p;
   }
 
+  // The assistant's logo: a speech bubble with the site's lines and red underline, on a red disc.
+  function askLogo(size) {
+    var svg = svgEl('svg', { viewBox: '0 0 40 40', width: size, height: size, class: 'ask-logo', 'aria-hidden': 'true', focusable: 'false' });
+    svgEl('circle', { cx: 20, cy: 20, r: 20, fill: '#9e454b' }, svg);
+    svgEl('path', { d: 'M11.5 11.5h17a3.5 3.5 0 0 1 3.5 3.5v9a3.5 3.5 0 0 1-3.5 3.5h-8.8l-5.7 4.6v-4.6h-2.5a3.5 3.5 0 0 1-3.5-3.5v-9a3.5 3.5 0 0 1 3.5-3.5z', fill: '#fbfaf6' }, svg);
+    svgEl('path', { d: 'M14.2 17.3h11.6', stroke: '#1d1d1b', 'stroke-width': '1.8', 'stroke-linecap': 'round', fill: 'none' }, svg);
+    svgEl('path', { d: 'M13.8 22.2c3.7-1.05 8.8-1.25 12.6-.45', stroke: '#9e454b', 'stroke-width': '2.1', 'stroke-linecap': 'round', fill: 'none' }, svg);
+    return svg;
+  }
+
+  function askSendIcon() {
+    var svg = svgEl('svg', { viewBox: '0 0 24 24', width: '20', height: '20', 'aria-hidden': 'true', focusable: 'false' });
+    svgEl('path', { d: 'M12 19V5M5.5 11.5 12 5l6.5 6.5', stroke: 'currentColor', 'stroke-width': '2.4', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', fill: 'none' }, svg);
+    return svg;
+  }
+
+  function askBot(kids, extra) {
+    return h('div', { class: 'msg is-bot' + (extra ? ' ' + extra : '') },
+      h('span', { class: 'msg-avatar' }, askLogo(30)),
+      h('div', { class: 'msg-bubble' }, h('span', { class: 'sr-only' }, 'Assistant: '), kids));
+  }
+
   function askMessage(m) {
-    if (m.role === 'user') return h('div', { class: 'ask-msg is-user' }, h('p', { class: 'ask-who' }, 'You'), askText(m.text));
-    if (m.role === 'error') return h('div', { class: 'ask-msg is-error', role: 'alert' }, h('p', null, m.text));
-    if (m.role === 'note') return h('div', { class: 'ask-msg is-note' }, h('p', null, m.text));
-    return h('div', { class: 'ask-msg is-bot' },
-      h('p', { class: 'ask-who' }, 'Assistant'),
-      h('div', { class: 'ask-body' }, askText(m.reply)),
-      askCallList(m.calls || []),
+    if (m.role === 'user') return h('div', { class: 'msg is-user' }, h('div', { class: 'msg-bubble' }, h('span', { class: 'sr-only' }, 'You: '), askText(m.text)));
+    if (m.role === 'error') return h('p', { class: 'msg-note is-error', role: 'alert' }, m.text);
+    if (m.role === 'note') return h('p', { class: 'msg-note' }, m.text);
+    var calls = askCallList(m.calls || []);
+    return askBot([
+      askText(m.reply),
+      calls,
       askPageLinks(m.pages || []),
-      m.askProfile ? h('p', { class: 'ask-hint' }, 'You can paste your ORCID iD or the link to your UG staff page in the box below.') : null);
+      m.askProfile ? h('p', { class: 'ask-hint' }, 'You can paste your ORCID iD or the link to your UG staff page below.') : null
+    ], calls ? 'has-calls' : '');
+  }
+
+  // The chat panel: header with the logo, the conversation, and the message box.
+  function askPanel(log, below, newBtn, online) {
+    var status = h('span', { class: 'chat-status' + (online ? '' : ' is-off') }, h('i', null), online ? 'Online' : 'Not available');
+    return {
+      status: status,
+      el: h('section', { class: 'chat', 'aria-label': 'Chat with the grants assistant' },
+        h('div', { class: 'chat-head' }, askLogo(42),
+          h('div', { class: 'chat-id' }, h('strong', null, 'Grants assistant'), status),
+          newBtn),
+        log, below)
+    };
   }
 
   // Part of Find a grant (#/find/ask). The assistant opens with a greeting that offers the ways to start. An ORCID iD or a
   // UG staff page link typed in the chat is looked up first, and the visitor sees the exact text the assistant reads.
   function viewAsk() {
-    var head = pageHead('Ask the assistant', 'Tell the assistant what you are looking for, or ask it anything about research grants. It knows every call on this site.', 'Find a grant');
+    var head = pageHead('Ask the assistant', 'Chat about research grants, or let the assistant find the calls on this site that fit you.', 'Find a grant');
     var back = h('p', { class: 'aside-p' }, 'Rather answer a few quick questions? ', h('a', { href: '#/find/survey' }, 'Go to the quick questions'), '.');
     if (safeGet(sessionStorage, ASK_CONSENT) !== '1') return askConsent(head, back);
 
-    var thread = h('div', { class: 'ask-thread', 'aria-live': 'polite' });
-    var area = h('textarea', { id: 'ask-input', rows: '3', maxlength: '1200', placeholder: 'Type your message, or paste your ORCID iD or the link to your UG staff page.' });
-    var counter = h('span', { class: 'ask-count' });
-    var send = h('button', { type: 'submit', class: 'btn btn-main' }, 'Send');
+    var log = h('div', { class: 'chat-log', role: 'log', 'aria-live': 'polite' });
+    var area = h('textarea', { id: 'ask-input', rows: '1', maxlength: '1200', placeholder: 'Type your message…' });
+    var send = h('button', { type: 'submit', class: 'chat-send', 'aria-label': 'Send' }, askSendIcon());
     var tsHolder = h('div', { class: 'ask-ts' });
-    var left = h('p', { class: 'ask-left' });
-    var starters = h('div', { class: 'ask-starters' });
-    var off = h('p', { class: 'note', hidden: true });
+    var left = h('span', null);
+    var counter = h('span', { class: 'ask-count' });
+    var newBtn = h('button', { type: 'button', class: 'chat-new', onclick: function () { askNewConversation(); renderLog(); renderBar(); area.focus(); } }, 'New chat');
     area.value = ask.draft;
 
     function profileCard(m) {
-      if (m.removed) return h('div', { class: 'ask-msg is-note' }, h('p', null, 'Profile removed. The assistant no longer uses it.'));
-      if (m.replaced) return h('div', { class: 'ask-msg is-note' }, h('p', null, 'Read ' + m.label + ', later replaced by another profile.'));
-      return h('div', { class: 'ask-msg is-note' },
+      if (m.removed) return h('p', { class: 'msg-note' }, 'Profile removed. The assistant no longer uses it.');
+      if (m.replaced) return h('p', { class: 'msg-note' }, 'Read ' + m.label + ', later replaced by another profile.');
+      return h('div', { class: 'msg-note msg-prof' },
         h('p', null, 'Read your public profile: ', h('strong', null, m.label), '. The assistant uses it from now on.'),
         h('details', { class: 'ask-prof-read' }, h('summary', null, 'What the assistant reads'), h('pre', null, m.text)),
         h('p', null, h('button', {
           type: 'button', class: 'linkish', onclick: function () {
             if (ask.profile && ask.profile.card === m) ask.profile = null;
             m.removed = true;
-            render();
+            renderLog();
           }
         }, 'Remove the profile')));
     }
 
-    function render() {
-      thread.replaceChildren(askMessage({ role: 'assistant', reply: ASK_GREETING }));
-      ask.view.forEach(function (m) { thread.appendChild(m.role === 'profile' ? profileCard(m) : askMessage(m)); });
-      if (ask.busy) {
-        thread.appendChild(h('div', { class: 'ask-msg is-bot is-busy' }, h('p', { class: 'ask-who' }, 'Assistant'),
-          h('p', { class: 'ask-dots' }, ask.busy === 'profile' ? 'Reading your public profile' : 'Thinking', h('span', null, '.'), h('span', null, '.'), h('span', null, '.'))));
+    function renderLog() {
+      log.replaceChildren(askMessage({ role: 'assistant', reply: ASK_GREETING }));
+      if (!ask.view.length && !ask.busy) {
+        log.appendChild(h('div', { class: 'chat-chips' }, ASK_STARTERS.map(function (s) {
+          return h('button', { type: 'button', class: 'chat-chip', onclick: function () { submit(s[1]); } }, s[0]);
+        })));
       }
-      starters.hidden = ask.view.length > 0;
-      send.disabled = !!ask.busy || ask.turnsLeft <= 0;
-      area.disabled = ask.turnsLeft <= 0;
-      counter.textContent = area.value.length > 900 ? (1200 - area.value.length) + ' characters left' : '';
-      left.replaceChildren();
-      append(left, [
-        ask.turnsLeft < 12 ? plural(ask.turnsLeft, 'question', 'questions') + ' left in this conversation. ' : '',
-        ask.view.length ? h('button', { type: 'button', class: 'linkish', onclick: function () { askNewConversation(); render(); area.focus(); } }, 'Start a new conversation') : null]);
+      ask.view.forEach(function (m) { log.appendChild(m.role === 'profile' ? profileCard(m) : askMessage(m)); });
+      if (ask.busy) {
+        log.appendChild(askBot([
+          ask.busy === 'profile' ? h('span', { class: 'typing-label' }, 'Reading your public profile') : null,
+          h('span', { class: 'typing', 'aria-label': 'The assistant is typing' }, h('span'), h('span'), h('span'))
+        ], 'is-busy'));
+      }
+      newBtn.hidden = !ask.view.length;
+      // While waiting, show the bottom; once an answer is in, show it from the visitor's question down.
+      setTimeout(function () {
+        var users = log.querySelectorAll('.msg.is-user');
+        var q = users[users.length - 1];
+        log.scrollTop = ask.busy || !q ? (ask.view.length ? log.scrollHeight : 0) : Math.max(0, q.offsetTop - 12);
+      }, 0);
     }
 
-    function scrollToLast() {
-      var last = thread.lastElementChild;
-      if (last) last.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    function renderBar() {
+      send.disabled = !!ask.busy || ask.turnsLeft <= 0 || !area.value.trim();
+      area.disabled = ask.turnsLeft <= 0;
+      counter.textContent = area.value.length > 900 ? (1200 - area.value.length) + ' characters left' : '';
+      left.textContent = ask.turnsLeft < 12 ? plural(ask.turnsLeft, 'question', 'questions') + ' left in this chat' : '';
+      area.style.height = 'auto';
+      area.style.height = Math.min(area.scrollHeight + 2, 160) + 'px';
     }
+
+    function render() { renderLog(); renderBar(); }
 
     // Resolves to null when the profile was read, or to a message saying why not.
     function lookupProfile(query, at, quiet) {
@@ -2326,7 +2373,6 @@
         area.value = text;
         ask.view.push({ role: 'error', text: msg });
         render();
-        scrollToLast();
       }
 
       var tries = 0;
@@ -2357,7 +2403,6 @@
           ask.view.push({ role: 'assistant', reply: d.reply, calls: d.calls, pages: d.pages, askProfile: d.askProfile });
           ask.turnsLeft = d.turnsLeft;
           render();
-          scrollToLast();
         } else {
           if (d.code === 'turns') ask.turnsLeft = 0;
           failed(d.error || 'Something went wrong. Please try again.');
@@ -2367,41 +2412,44 @@
       });
     }
 
-    area.addEventListener('input', function () { ask.draft = area.value; render(); });
+    area.addEventListener('input', function () { ask.draft = area.value; renderBar(); });
     area.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(area.value); }
     });
-    ASK_STARTERS.forEach(function (s) {
-      starters.appendChild(h('button', { type: 'button', class: 'ask-starter', onclick: function () { submit(s[1]); } }, s[0]));
-    });
 
-    var form = h('form', { class: 'ask-form', onsubmit: function (e) { e.preventDefault(); submit(area.value); } },
-      h('label', { class: 'sr-only', for: 'ask-input' }, 'Your message'),
-      area,
-      h('div', { class: 'ask-bar' }, h('div', null, counter), send),
-      tsHolder);
+    var form = h('form', { class: 'chat-input', onsubmit: function (e) { e.preventDefault(); submit(area.value); } },
+      h('label', { class: 'sr-only', for: 'ask-input' }, 'Your message'), area, send);
+    var below = h('div', { class: 'chat-bottom' }, form, h('p', { class: 'chat-foot' }, left, counter), tsHolder);
+    var panel = askPanel(log, below, newBtn, true);
 
     askStatus().then(function (s) {
-      if (!s.ok) { off.textContent = s.error; off.hidden = false; form.hidden = true; starters.hidden = true; thread.hidden = true; }
+      if (s.ok) return;
+      panel.status.className = 'chat-status is-off';
+      panel.status.lastChild.textContent = 'Not available';
+      below.hidden = true;
+      log.replaceChildren(askBot(h('p', null, s.error)));
     });
     render();
 
-    return h('div', { class: 'narrow' }, head, off, thread, starters, form, left,
+    return h('div', { class: 'narrow' }, head, panel.el,
       h('p', { class: 'ask-small' }, 'Answers come from Claude, an AI model, in the United States, and can be wrong. Share only public information, check the call page, and contact the FEB funding officer before you apply.'),
       back);
   }
 
   function askConsent(head, back) {
-    return h('div', { class: 'narrow' }, head,
-      h('section', { class: 'ask-notice', 'aria-labelledby': 'ask-notice-h' },
-        h('h2', { id: 'ask-notice-h' }, 'Before you start'),
+    var log = h('div', { class: 'chat-log' },
+      askBot([
+        h('p', null, h('strong', null, 'Before we start, please read this.')),
         h('ul', { class: 'plain' },
           h('li', null, h('strong', null, 'Your messages go to the United States. '), 'Everything you type, and any public profile you add, is sent to Claude, an AI model by Anthropic, in the United States.'),
           h('li', null, h('strong', null, 'Share only public information. '), 'No unpublished research ideas, personal details, information about other people, or anything confidential.'),
           h('li', null, h('strong', null, 'Nothing is kept on this site. '), 'The conversation disappears when you leave or reload the page.'),
           h('li', null, h('strong', null, 'Answers can be wrong. '), 'Check the call page and the funder’s website, and contact the FEB funding officer before you apply.')),
-        h('p', null, h('button', { type: 'button', class: 'btn btn-main', onclick: function () { safeSet(sessionStorage, ASK_CONSENT, '1'); route(); } }, 'I understand, start'))),
-      back);
+        h('p', null, h('button', { type: 'button', class: 'btn btn-main', onclick: function () { safeSet(sessionStorage, ASK_CONSENT, '1'); route(); } }, 'I understand, start'))
+      ], 'is-notice'));
+    var panel = askPanel(log, null, null, true).el;
+    panel.classList.add('is-intro');
+    return h('div', { class: 'narrow' }, head, panel, back);
   }
 
   /* ---------- Tooltip ---------- */
