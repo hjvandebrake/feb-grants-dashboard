@@ -354,8 +354,8 @@
     { file: 'erc.png', name: 'European Research Council', re: /European Research Council|\bERC\b/ },
     { file: 'snn.svg', name: 'SNN', re: /\bSNN\b|Samenwerkingsverband Noord/ },
     { file: 'nko.png', name: 'NKO', re: /\bNKO\b|Kennisinstituut Onderwijs/ },
-    { file: 'ug.png', name: 'University of Groningen', re: /\bUG\b|University of Groningen|Groninger Universiteitsfonds|Ubbo Emmius|Jantina Tammes/ },
-    { file: 'eu.svg', name: 'European Union', re: /European Commission|Erasmus\+|EACEA|Horizon Europe|co-funded partnerships|Interreg|COST Association|European Union|Sk\u0142odowska/ },
+    { file: 'ug.png', name: 'University of Groningen', re: /\bUG\b|University of Groningen|Groninger Universiteitsfonds|Ubbo Emmius|Jantina Tammes|Gratama|Young Academy Groningen|^FEB\b|Faculty of Economics and Business/ },
+    { file: 'eu.svg', name: 'European Union', re: /European Commission|Erasmus\+|EACEA|Horizon Europe|co-funded partnerships|Interreg|COST Association|European Union|Joint Undertaking|\(EU\)|Sk\u0142odowska/ },
     { file: 'zonmw.png', name: 'ZonMw', re: /^ZonMw/ },
     { file: 'nwo.svg', name: 'NWO', re: /\bNWO\b|Dutch Research Council|Open Science NL|Regieorgaan SIA/ },
     { file: 'knaw.svg', name: 'KNAW', re: /KNAW|NIAS/ },
@@ -675,7 +675,7 @@
         h('h2', null, 'Closing soon'),
         h('ul', { class: 'mini' }, next.map(function (c) {
           var n = daysLeft(c._next.date);
-          return h('li', null, callLink(c), h('span', { class: 'mini-date' + (n <= 30 ? ' is-soon' : '') }, dayMon(c._next.date)));
+          return h('li', null, h('span', { class: 'mini-call' }, logoImg(funderLogo(c.funder), 'flogo-sm'), callLink(c)), h('span', { class: 'mini-date' + (n <= 30 ? ' is-soon' : '') }, dayMon(c._next.date)));
         })),
         h('p', null, h('a', { href: '#/calls/soon' }, 'All calls closing in the next three months'))),
       h('section', { class: 'home-col' },
@@ -693,7 +693,7 @@
       h('section', { class: 'home-col' },
         h('h2', null, 'Scheme guides and tips'),
         h('ul', { class: 'plain-links' }, MAIN_SCHEMES.filter(function (id) { return GUIDES[id]; }).map(function (id) {
-          return h('li', null, h('a', { href: '#/guide/' + id }, shortGuideTitle(GUIDES[id])));
+          return h('li', null, logoImg(funderLogo(GUIDES[id].funder), 'flogo-sm'), h('a', { href: '#/guide/' + id }, shortGuideTitle(GUIDES[id])));
         })),
         h('p', null, h('a', { href: '#/guides' }, 'All ' + DATA.guides.length + ' scheme guides'))),
       h('section', { class: 'home-col' },
@@ -1141,6 +1141,12 @@
     return FUNDER_LOGOS.filter(function (l) { return n[l.file]; }).sort(function (a, b) { return n[b.file] - n[a.file]; }).slice(0, max);
   }
 
+  // A row of the funders' logos above a list or timeline of calls.
+  function funderRow(list) {
+    var marks = funderMarks(list, 6);
+    return marks.length ? h('p', { class: 'flogos' }, marks.map(function (l) { return logoImg(l, 'flogo-md', true); })) : null;
+  }
+
   function viewCalls(sub, arg) {
     sub = sub || 'all';
     var live = liveCalls();
@@ -1153,8 +1159,7 @@
       label = ag.label;
       list = sortCalls(live.filter(function (c) { return agencyOf(c) === ag.id; }));
       content.push(pageHead(label, ag.lead, 'Calls by funder'));
-      var marks = funderMarks(list, 6);
-      if (marks.length) content.push(h('p', { class: 'flogos' }, marks.map(function (l) { return logoImg(l, 'flogo-md', true); })));
+      content.push(funderRow(list));
       content.push(callItems(list));
       content.push(h('p', { class: 'aside-p' }, h('a', { href: '#/timeline/funder/' + ag.id }, 'These calls on a timeline')));
     } else if (sub === 'teaching') {
@@ -1495,6 +1500,7 @@
     var eye = sc.id === 'all' ? null : (sc.funder ? 'Timeline by funder' : sc.dept ? 'Timeline by department' : 'Timeline');
     var content = [
       pageHead(sc.id === 'all' ? 'Timeline' : sc.label, sc.lead, eye),
+      sc.funder ? funderRow(liveCalls().filter(function (c) { return agencyOf(c) === sc.funder; })) : null,
       controls,
       body
     ];
@@ -1838,7 +1844,7 @@
         return h('li', { class: 'item item-wide' }, h('div', { class: 'item-main' },
           h('a', { class: 'item-title', href: '#/guide/' + g.id }, g.title),
           h('p', { class: 'item-text' }, clip(g.summary, 210)),
-          facts.length ? h('p', { class: 'item-meta' }, facts.join(' · ')) : null));
+          h('p', { class: 'item-meta' }, logoImg(funderLogo(g.funder), 'flogo-sm'), facts.join(' · '))));
       })));
     });
     return withSide(guidesNav(null), content);
@@ -2031,7 +2037,7 @@
     return h('li', { class: 'item item-grant' },
       h('div', { class: 'item-main' },
         h('p', { class: 'grant-who' }, peopleLine(a.people)),
-        h('p', { class: 'grant-what' }, scheme, scheme.indexOf(a.funder) < 0 ? h('span', { class: 'quiet' }, ', ' + a.funder) : null),
+        h('p', { class: 'grant-what' }, logoImg(funderLogo(a.funder), 'flogo-sm'), scheme, scheme.indexOf(a.funder) < 0 ? h('span', { class: 'quiet' }, ', ' + a.funder) : null),
         h('p', { class: 'item-meta' }, joinNodes(meta, ' \u00b7 '))),
       h('p', { class: 'item-date' }, MON[d.getUTCMonth()] + ' ' + d.getUTCFullYear()));
   }

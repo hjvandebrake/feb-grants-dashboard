@@ -739,3 +739,5 @@ ol.plan li { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: 1re
 .home-funders li:hover .flogo-home { filter: none; opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .flogo-home { transition: none; } }
 
+.mini-call { display: inline; }
+.plain-links .flogo-sm, .grant-what .flogo-sm { margin-right: 0.4rem; }
