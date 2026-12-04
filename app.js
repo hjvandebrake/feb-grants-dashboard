@@ -687,8 +687,8 @@
   ];
   var FIND_WHEN = [['3', 'Within 3 months'], ['6', 'Within 6 months'], ['12', 'Within a year'], ['any', 'Any time']];
   var FIND_KIND = [
-    ['individual', 'Individual grant', 'You apply on your own, or for your own small team.'],
-    ['joint', 'Joint grant with other researchers', 'A consortium or network, often with several universities.'],
+    ['individual', 'Individual grant', 'You can apply on your own.'],
+    ['joint', 'Joint grant with other researchers', 'You can apply with co-applicants, or must apply as a consortium or network.'],
     ['society', 'With partners from society', 'Companies, public bodies, or care or civil-society organisations take part.']
   ];
   var FIND_SORT = [['match', 'Best match'], ['date', 'Next date']];
@@ -738,17 +738,37 @@
     });
   }
 
-  function checkOpts(key, options, onChange) {
-    return options.map(function (o) {
+  // all: [label, hint] for a first box that means "no restriction"; it is ticked when nothing else is.
+  function checkOpts(key, options, onChange, all) {
+    var boxes = [];
+    var allBox = null;
+    function sync() {
+      boxes.forEach(function (b) { b.checked = state[key].indexOf(b.value) > -1; });
+      if (allBox) allBox.checked = !state[key].length;
+    }
+    var out = options.map(function (o) {
       var id = 'c-' + key + '-' + o[0];
       var input = h('input', { type: 'checkbox', id: id, value: o[0] });
-      input.checked = state[key].indexOf(o[0]) > -1;
+      boxes.push(input);
       input.addEventListener('change', function () {
         state[key] = input.checked ? state[key].concat([o[0]]) : state[key].filter(function (x) { return x !== o[0]; });
+        sync();
         onChange();
       });
       return h('label', { class: 'q-opt', for: id }, input, h('span', null, o[1], o[2] ? h('small', null, o[2]) : null));
     });
+    if (all) {
+      var aid = 'c-' + key + '-all';
+      allBox = h('input', { type: 'checkbox', id: aid, value: '' });
+      allBox.addEventListener('change', function () {
+        state[key] = [];
+        sync();
+        onChange();
+      });
+      out.unshift(h('label', { class: 'q-opt q-opt-all', for: aid }, allBox, h('span', null, all[0], all[1] ? h('small', null, all[1]) : null)));
+    }
+    sync();
+    return out;
   }
 
   // The current answer, shown next to a closed question.
@@ -764,23 +784,23 @@
   }
 
   function findQuestions() {
-    var any = 'Choose one or more, or skip this question.';
+    var more = 'Choose one or more.';
     return [
       { key: 'fStage', title: 'What is your career stage?', label: 'Career stage', multi: false,
         options: [['', 'Any stage', 'Show the calls for every stage.']].concat(FIND_STAGES.map(function (s) { return [s.id, s.label, s.hint]; })),
         hint: 'You will see only the calls that accept researchers at your stage.' },
-      { key: 'fFunds', title: 'What do you want funded?', label: 'What to fund', multi: true,
-        options: DATA.funds.map(function (f) { return [f.id, f.label, f.hint, f.short]; }), hint: any },
-      { key: 'fSize', title: 'What size of grant are you looking for?', label: 'Size of grant', multi: true,
-        options: (DATA.sizes || []).map(function (f) { return [f.id, f.label]; }), hint: 'The most one grant can give. ' + any },
-      { key: 'fKind', title: 'What kind of grant are you looking for?', label: 'Kind of grant', multi: true,
-        options: FIND_KIND.map(function (k) { return [k[0], k[1], k[2], { individual: 'Individual grant', joint: 'Joint grant', society: 'Partners from society' }[k[0]]]; }), hint: any },
-      { key: 'fFields', title: 'Which field do you work in?', label: 'Field (department)', multi: true,
+      { key: 'fFunds', title: 'What do you want funded?', label: 'What to fund', multi: true, all: ['Show all', 'Calls that pay for any of these.'],
+        options: DATA.funds.map(function (f) { return [f.id, f.label, f.hint, f.short]; }), hint: more },
+      { key: 'fSize', title: 'What size of grant are you looking for?', label: 'Size of grant', multi: true, all: ['Any size', 'Calls of every size.'],
+        options: (DATA.sizes || []).map(function (f) { return [f.id, f.label]; }), hint: 'The most one grant can give. ' + more },
+      { key: 'fKind', title: 'What kind of grant are you looking for?', label: 'Kind of grant', multi: true, all: ['Any kind', 'Individual and joint grants.'],
+        options: FIND_KIND.map(function (k) { return [k[0], k[1], k[2], { individual: 'Individual grant', joint: 'Joint grant', society: 'Partners from society' }[k[0]]]; }), hint: more },
+      { key: 'fFields', title: 'Which field do you work in?', label: 'Field (department)', multi: true, all: ['Any field', 'Calls for every field.'],
         options: DATA.programmes.map(function (x) { return [x.id, x.dept, '', x.short]; }),
         hint: 'Choose your department, or more than one. You will see the calls for these fields and the calls open to every field; funders of other fields are left out.' },
-      { key: 'fThemes', title: 'Is your work on one of these topics?', label: 'Topic', multi: true,
+      { key: 'fThemes', title: 'Is your work on one of these topics?', label: 'Topic', multi: true, all: ['Any topic', 'Calls on every topic, and calls without a topic.'],
         options: DATA.themes.map(function (t) { return [t.id, t.label]; }),
-        hint: 'If you choose a topic, you will see only the calls on that topic. Skip this question to see calls on any topic.' },
+        hint: 'If you choose a topic, you will see only the calls on that topic.' },
       { key: 'fWhen', title: 'When do you want to apply?', label: 'When', multi: false, options: FIND_WHEN }
     ];
   }
@@ -812,7 +832,7 @@
         class: 'survey-form', onsubmit: function (e) { e.preventDefault(); if (last) finish(); else show(i + 1, true); }
       },
         h('fieldset', { class: 'q survey-opts' }, h('legend', { class: 'sr-only' }, q.title),
-          q.multi ? checkOpts(q.key, q.options, noop) : radioOpts(q.key, q.options, noop)),
+          q.multi ? checkOpts(q.key, q.options, noop, q.all) : radioOpts(q.key, q.options, noop)),
         h('div', { class: 'survey-nav' },
           h('button', { type: 'submit', class: 'btn btn-main' }, last ? 'Show the grants' : 'Next'),
           i > 0 ? h('button', { type: 'button', class: 'linkish', onclick: function () { show(i - 1, true); } }, 'Back') : null));
@@ -827,7 +847,7 @@
     }
     show(Math.min(Math.max(state.fStep || 0, 0), qs.length - 1), false);
     return h('div', { class: 'narrow' },
-      pageHead('Find a grant', 'Answer ' + qs.length + ' short questions and see the grant calls that fit you. You can skip any question, and change your answers on the next page.'),
+      pageHead('Find a grant', 'Answer ' + qs.length + ' short questions and see the grant calls that fit you. You can change your answers on the next page.'),
       box,
       h('p', { class: 'aside-p' }, 'Rather browse? See ', h('a', { href: '#/calls' }, 'all grant calls'), ' or the ', h('a', { href: '#/timeline' }, 'timeline'), '.'));
   }
@@ -848,7 +868,7 @@
       var opts = q.options.map(function (o) { return [o[0], o[1], '', o[3]]; });
       var val = h('span', { class: 'ans-val' });
       var editor = h('fieldset', { class: 'q ans-edit', hidden: true }, h('legend', { class: 'sr-only' }, q.label),
-        q.multi ? checkOpts(q.key, opts, update) : radioOpts(q.key, opts, update));
+        q.multi ? checkOpts(q.key, opts, update, q.all ? [q.all[0]] : null) : radioOpts(q.key, opts, update));
       var btn = h('button', { type: 'button', class: 'linkish ans-change', 'aria-expanded': 'false' }, 'Change', h('span', { class: 'sr-only' }, ' ' + q.label.toLowerCase()));
       btn.addEventListener('click', function () {
         var open = editor.hidden;
@@ -858,7 +878,7 @@
       });
       function refresh() {
         var t = answerText(q.key, q.options, q.multi);
-        val.textContent = t || 'Any';
+        val.textContent = t || (q.all ? q.all[0] : 'Any');
         val.classList.toggle('is-any', !t);
       }
       refresh();
@@ -884,15 +904,26 @@
 
   function isJoint(c) { return c.format === 'consortium' || c.format === 'network'; }
 
+  // applicants: single (one applicant), optional (co-applicants allowed), required (several must apply together).
+  function applicantsOf(c) { return c.applicants || (isJoint(c) ? 'required' : 'single'); }
+
   function kindFits(c, k) {
-    if (k === 'individual') return !isJoint(c);
-    if (k === 'joint') return isJoint(c);
+    if (k === 'individual') return applicantsOf(c) !== 'required';
+    if (k === 'joint') return applicantsOf(c) !== 'single';
     if (k === 'society') return c.society === true;
     return false;
   }
 
+  var APPLICANTS = {
+    single: 'One applicant',
+    optional: 'A main applicant; co-applicants are allowed',
+    required: 'Several applicants or partners together'
+  };
+
   function kindText(c) {
-    var t = c.format === 'prize' ? 'Prize' : c.format === 'fellowship' ? 'Fellowship' : isJoint(c) ? 'Joint grant' : 'Individual grant';
+    var a = applicantsOf(c);
+    var t = a === 'required' ? 'Joint grant' : c.format === 'prize' ? 'Prize' : c.format === 'fellowship' ? 'Fellowship' : 'Individual grant';
+    if (a === 'optional') t += ', co-applicants allowed';
     return c.society ? t + ', with partners from society' : t;
   }
 
@@ -1180,6 +1211,7 @@
         fact('Amount', c.amount || 'Not stated'),
         c.duration && c.duration !== 'Not stated' ? fact('Duration', c.duration) : null,
         fact('Type', (FORMAT[c.format] || '') + (c.society ? ', with partners from society' : '')),
+        fact('Who applies', APPLICANTS[applicantsOf(c)]),
         fact('Career stage', stageText(c)),
         (c.funds || []).length ? fact('Pays for', c.funds.map(fundShort).join(', ')) : null,
         (c.themes || []).length ? fact('Topics', c.themes.map(themeLabel).join(', ')) : null,
@@ -2087,11 +2119,11 @@
   }
 
   function downloadCSV(list) {
-    var head = ['Call', 'Funder', 'Group', 'Type', 'With partners from society', 'Career stage', 'Pays for', 'Amount', 'Next deadline', 'All dates', 'Expected', 'Field', 'Topics', 'Who can apply', 'Source', 'Checked'];
+    var head = ['Call', 'Funder', 'Group', 'Type', 'Who applies', 'With partners from society', 'Career stage', 'Pays for', 'Amount', 'Next deadline', 'All dates', 'Expected', 'Field', 'Topics', 'Who can apply', 'Source', 'Checked'];
     var lines = [head.join(',')];
     sortCalls(list).forEach(function (c) {
       lines.push([
-        c.name, c.funder, layer(c.layer).label, FORMAT[c.format] || '', c.society ? 'Yes' : '', stageText(c), (c.funds || []).map(fundShort).join('; '), c.amount,
+        c.name, c.funder, layer(c.layer).label, FORMAT[c.format] || '', APPLICANTS[applicantsOf(c)], c.society ? 'Yes' : '', stageText(c), (c.funds || []).map(fundShort).join('; '), c.amount,
         c._next ? c._next.date : (c._kind === 'rolling' ? 'Any time' : 'Not announced'),
         c._dls.map(function (d) { return d.label + ' ' + d.date + (d.confirmed === false ? ' (provisional)' : ''); }).join('; '),
         (c.expected || []).map(function (e) { return e.label + ' around ' + e.month; }).join('; '),
