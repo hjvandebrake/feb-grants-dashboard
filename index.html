@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>FEB Grants Dashboard</title>
-  <meta name="description" content="Grant deadlines, scheme guides and FEB experience for researchers at the Faculty of Economics and Business, University of Groningen.">
+  <title>FEB Grants</title>
+  <meta name="description" content="Funding calls, scheme guides and past grants for researchers at the Faculty of Economics and Business, University of Groningen.">
   <meta name="author" content="H.J. van de Brake">
   <meta name="robots" content="noindex, nofollow">
   <meta name="color-scheme" content="light">
@@ -12,32 +12,36 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&display=swap">
-  <link rel="stylesheet" href="styles.css?v=b888b05ec9">
+  <link rel="stylesheet" href="styles.css?v=2e55a0a2a5">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-head">
-    <div class="wrap head-inner">
-      <a class="brand" href="#/">FEB Grants Dashboard</a>
+    <div class="head-in">
+      <a class="brand" href="#/">
+        <span class="brand-name">FEB Grants</span>
+        <span class="brand-sub">Research funding at the Faculty of Economics and Business</span>
+      </a>
+      <button type="button" id="nav-toggle" class="nav-toggle" aria-expanded="false" aria-controls="nav">Menu</button>
       <nav aria-label="Main">
-        <ul class="nav">
-          <li><a href="#/" data-route="timeline">Timeline</a></li>
-          <li><a href="#/calls" data-route="calls">All calls</a></li>
-          <li><a href="#/guides" data-route="guides">Tips by scheme</a></li>
-          <li><a href="#/experience" data-route="experience">Experience at FEB</a></li>
+        <ul id="nav" class="nav">
+          <li><a href="#/find" data-route="find">Find a grant</a></li>
+          <li><a href="#/calls" data-route="calls">Calls</a></li>
+          <li><a href="#/timeline" data-route="timeline">Timeline</a></li>
+          <li><a href="#/guides" data-route="guides">Schemes</a></li>
+          <li><a href="#/grants" data-route="grants">Past grants</a></li>
           <li><a href="#/apply" data-route="apply">How to apply</a></li>
-          <li><a href="#/about" data-route="about">About</a></li>
         </ul>
       </nav>
     </div>
   </header>
-  <main id="main" class="wrap" tabindex="-1">
-    <p class="loading">Loading the timeline.</p>
+  <main id="main" class="page" tabindex="-1">
+    <p class="loading">Loading…</p>
   </main>
   <footer class="site-foot">
-    <div class="wrap" id="foot"></div>
+    <div id="foot" class="foot-in"></div>
   </footer>
   <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
-  <script src="app.js?v=b888b05ec9" defer></script>
+  <script src="app.js?v=2e55a0a2a5" defer></script>
 </body>
 </html>
