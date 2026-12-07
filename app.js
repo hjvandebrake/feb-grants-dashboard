@@ -542,7 +542,9 @@
     var why = '';
     if (opts.dept) {
       var x = (c.programmes || []).filter(function (y) { return y.id === opts.dept; })[0];
-      why = x && x.why ? x.why : '';
+      var ds = (DATA.disciplines || []).filter(function (d) { return (c.disciplines || []).indexOf(d.id) > -1; })
+        .map(function (d) { return d.label.toLowerCase(); });
+      why = x && x.why ? x.why : (ds.length ? 'A funder in ' + (ds.length < 3 ? ds.join(' and ') : ds.slice(0, -1).join(', ') + ', and ' + ds[ds.length - 1]) + '.' : '');
     }
     return h('li', { class: 'item' },
       h('div', { class: 'item-main' },
@@ -1185,8 +1187,11 @@
     } else if (sub === 'dept' && dept(arg)) {
       var p = dept(arg);
       label = p.dept;
-      list = sortCalls(live.filter(function (c) { return fitsDept(c, p.id); }));
-      content.push(pageHead(p.dept, 'Calls from funders that serve this department’s field, such as its academic societies. Each says why.', 'Calls by department'));
+      list = sortCalls(live.filter(function (c) { return fieldSpecific(c, p.id); }));
+      var fields = (DATA.disciplines || []).filter(function (d) { return (p.disciplines || []).indexOf(d.id) > -1; })
+        .map(function (d) { return d.label.toLowerCase(); });
+      content.push(pageHead(p.dept, 'Calls from funders that serve this department’s field, such as its academic societies' +
+        (fields.length ? ', and from funders in ' + fields.join(' or ') : '') + '. Each says why.', 'Calls by department'));
       content.push(list.length ? callItems(list, { dept: p.id }) : h('p', { class: 'empty' }, 'No funder on this site serves this field alone at the moment.'));
       content.push(h('p', { class: 'aside-p' }, 'Most calls are open to researchers from every department, and many projects bring several fields together. Find them ',
         h('a', { href: '#/calls/everyone' }, 'open to all disciplines'), ', ', h('a', { href: '#/calls/topic' }, 'by topic'), ', or with ', h('a', { href: '#/find' }, 'Find a grant'), '.'));
@@ -1469,7 +1474,7 @@
     }
     if (sub && dept(sub)) {
       var p = dept(sub);
-      return { id: p.id, label: p.dept, dept: p, test: function (c) { return state.incOpen ? (!hasDept(c) || fitsDept(c, p.id)) : fitsDept(c, p.id); },
+      return { id: p.id, label: p.dept, dept: p, test: function (c) { return state.incOpen ? suitsDept(c, p.id) : fieldSpecific(c, p.id); },
         lead: 'Upcoming dates of the calls from funders that serve this department’s field. Most calls are open to every department: tick the box to add them. Select a call to see its details.' };
     }
     return { id: 'all', label: 'All calls', test: function () { return true; },
