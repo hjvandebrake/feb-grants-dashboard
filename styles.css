@@ -94,7 +94,7 @@ small { font-size: 0.85rem; }
   text-decoration: none;
   border-bottom: 2px solid transparent;
 }
-.nav a:hover { color: var(--ink); text-decoration: underline; text-decoration-color: var(--red); text-decoration-thickness: 1.5px; }
+.nav a:hover { color: var(--red); }
 .nav a[aria-current="page"] { border-bottom-color: var(--red); }
 .nav-toggle { display: none; }
 
@@ -231,7 +231,7 @@ button.linkish:hover { color: var(--red); text-decoration-color: var(--red); }
   text-decoration: none;
 }
 .side-box ul ul a { margin-left: 0; padding-left: 0.6rem; border-left-width: 2px; }
-.side-box a:hover { color: var(--ink); border-left-color: var(--red-line); }
+.side-box a:hover { color: var(--red); }
 .side-box a[aria-current="page"] { color: var(--ink); font-weight: 600; border-left-color: var(--red); }
 .side-box li.is-open > a { color: var(--ink); font-weight: 600; }
 .side-back { margin: 0 0 1.3rem; }

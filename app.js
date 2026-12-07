@@ -126,10 +126,10 @@
       var w = 0;
       for (var j = 0; j < rects.length; j++) w = Math.max(w, rects[j].width);
       if (!w) continue;
-      w = Math.min(Math.max(w + 6, 60), (hd.clientWidth || w) + 6, 440);
+      w = Math.min(Math.max(w + 6, 60), (hd.clientWidth || w) + 6);
       var seed = seedFrom(svg.getAttribute('data-seed') || 'x');
       var rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-      var n = 9, top = [], bot = [];
+      var n = Math.max(9, Math.round(w / 50)), top = [], bot = [];
       for (var k = 0; k <= n; k++) {
         var x = (w * k) / n;
         var mid = 5.5 + (rnd() - 0.5) * 2;
